@@ -1,0 +1,24 @@
+{
+  "channel": "#deal-aldervane-therapeutics",
+  "purpose": "Presales deal room for OPP-2026-0842 ($2.4M ARR North for Pharma)",
+  "messages": [
+    { "ts": "2026-06-18T14:10:00Z", "date": "2026-06-18", "author": "Marcus Vance (AE)", "text": "Kicking off Aldervane Therapeutics PoC! ~4,000 employees across Boston, Munich, and Basel. Dr. Priya Raman (VP R&D Informatics) is exec sponsor." },
+    { "ts": "2026-06-18T14:24:00Z", "date": "2026-06-18", "author": "Elena Rostova (SA)", "text": "Just wrapped discovery with Priya, Grace Okafor (Clinical Ops), and Tomas Becker (EU IT Lead in Munich). Three clear use cases: systematic literature review, clinical protocol Q&A, and competitive landscape briefs." },
+    { "ts": "2026-06-24T16:05:00Z", "date": "2026-06-24", "author": "Elena Rostova (SA)", "text": "Heads up: Tomas Becker's German Works Council and DPO will kill any SaaS vendor that touches US inference endpoints for EU clinical docs. Hard promise needed: EU data NEVER leaves eu-central-1." },
+    { "ts": "2026-06-24T16:18:00Z", "date": "2026-06-24", "author": "Marcus Vance (AE)", "text": "That knocks out the SaaS enterprise search competitor immediately. Our private VPC North 2 deployment in eu-central-1 + us-east-1 is the exact differentiator." },
+    { "ts": "2026-07-09T11:30:00Z", "date": "2026-07-09", "author": "Elena Rostova (SA)", "text": "PoC retrieval eval just finished on 40 blinded oncology/protocol queries: Embed v5.0 + Rerank v5.0 beat Aldervane's internal Bedrock prototype by +24% Precision@5." },
+    { "ts": "2026-07-09T11:42:00Z", "date": "2026-07-09", "author": "Devon Park (FDE Lead)", "text": "Nice! Quick flag from reviewing their sample Phase III protocol PDFs: they're 220+ pages with dense dosing tables. Fixed chunking splits exclusion criteria — we'll want a custom protocol-section chunker post-close." },
+    { "ts": "2026-07-22T15:15:00Z", "date": "2026-07-22", "author": "Elena Rostova (SA)", "text": "Grace Okafor loved Command's native inline citations during the live clinical ops demo. She said auditable clause-level citations are mandatory for GxP inspection readiness." },
+    { "ts": "2026-08-05T09:50:00Z", "date": "2026-08-05", "author": "Marcus Vance (AE)", "text": "Entered Security & EU Residency Review with Tomas Becker. Sending over Schedule C DPA confirming zero retention, zero training, and strict eu-central-1 VPC residency." },
+    { "ts": "2026-08-19T13:20:00Z", "date": "2026-08-19", "author": "Elena Rostova (SA)", "text": "Tomas signed off on the dual-region AWS VPC architecture diagram (eu-central-1 Frankfurt + us-east-1 Virginia). Only condition: FDE runs a live packet-capture egress audit before EU Clinical Ops goes live." },
+    { "ts": "2026-09-04T17:02:00Z", "date": "2026-09-04", "author": "Marcus Vance (AE)", "text": "Commercial negotiation started! 3-year North for Pharma subscription at $2.4M ARR ($7.2M TCV). Priya wants explicit Day-90 success criteria written into the Mutual Success Plan." },
+    { "ts": "2026-09-11T10:14:00Z", "date": "2026-09-11", "author": "Marcus Vance (AE)", "text": "Agreed Mutual Success Plan criteria: (1) Cut lit review time 50% (18h -> <=9h), (2) 300 WAU by Day 90 (Dec 29), (3) EU data never leaves eu-central-1." },
+    { "ts": "2026-09-11T10:28:00Z", "date": "2026-09-11", "author": "Hannah Lin (CSM)", "text": "Locked in the 300 WAU breakdown with Priya: 140 R&D, 110 Clinical Ops, 50 Strategy. She hinted a $1.1M Year-2 expansion into Manufacturing & Reg Affairs depends on hitting Day-90 cleanly." },
+    { "ts": "2026-09-18T14:40:00Z", "date": "2026-09-18", "author": "Elena Rostova (SA)", "text": "Flagging two handoff items for Devon: (1) R&D needs incremental PubMed XML ingestion (no native connector yet), (2) EU SharePoint eTMF has ~48,000 files so watch Graph API throttling." },
+    { "ts": "2026-09-25T16:30:00Z", "date": "2026-09-25", "author": "Marcus Vance (AE)", "text": "Redlines cleared with Aldervane Legal and EU DPO! Expecting countersignature by Sept 30." },
+    { "ts": "2026-09-30T18:05:00Z", "date": "2026-09-30", "author": "Marcus Vance (AE)", "text": "CLOSED WON! Aldervane Therapeutics signed $2.4M ARR 3-year North for Pharma (OPP-2026-0842). Renewal date 2029-09-30. Handing off to Devon & Hannah for kickoff!" },
+    { "ts": "2026-09-30T18:14:00Z", "date": "2026-09-30", "author": "Devon Park (FDE Lead)", "text": "Huge win team! Kickoff scheduled Oct 7. Already spinning up FDE-101 through FDE-108 in Jira." },
+    { "ts": "2026-09-30T18:22:00Z", "date": "2026-09-30", "author": "Hannah Lin (CSM)", "text": "Welcome aboard Aldervane! Setting up #deploy-aldervane-war-room for daily deployment tracking." },
+    { "ts": "2026-10-01T09:10:00Z", "date": "2026-10-01", "author": "Elena Rostova (SA)", "text": "Uploaded presales/technical_win_summary.md and sa_discovery_notes.md so FDE and CS have every contractual promise documented." }
+  ]
+}

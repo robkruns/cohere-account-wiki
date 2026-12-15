@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" href="data:," />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account Wiki — Aldervane Therapeutics (Cohere DeepWiki Demo)</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --surface-2: #1f2833;
+      --border: #2c3847;
+      --text: #e8eef5;
+      --muted: #93a4b8;
+      --accent: #39d399;
+      --accent-dim: rgba(57, 211, 153, 0.14);
+      --blue: #58a6ff;
+      --blue-dim: rgba(88, 166, 255, 0.14);
+      --amber: #f5b951;
+      --amber-dim: rgba(245, 185, 81, 0.14);
+      --red: #f87171;
+      --purple: #b392f0;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: linear-gradient(135deg, #39d399, #58a6ff);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; color: #091116; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .key-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .badge.live { background: var(--accent-dim); color: var(--accent); border-color: rgba(57,211,153,0.4); }
+    .badge.demo { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,185,81,0.4); }
+    .badge.blue { background: var(--blue-dim); color: var(--blue); border-color: rgba(88,166,255,0.4); }
+    .badge.warn { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,185,81,0.4); }
+    input[type="password"], input[type="text"], textarea, select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--blue); }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover { border-color: var(--blue); }
+    button.primary { background: var(--accent); color: #07130e; border-color: var(--accent); }
+    button.primary:hover { filter: brightness(1.08); }
+    button.secondary { background: var(--blue-dim); color: var(--blue); border-color: rgba(88,166,255,0.4); }
+    button.small { padding: 5px 10px; font-size: 12px; }
+    main { max-width: 1320px; margin: 0 auto; padding: 22px 24px 60px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2, .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card h4 { margin: 12px 0 6px; font-size: 14px; color: var(--blue); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .pill {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
+    code { font-family: var(--mono); font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; color: var(--blue); }
+
+    /* Account Wiki styles */
+    .aw-hero {
+      background: linear-gradient(135deg, rgba(57,211,153,0.10), rgba(88,166,255,0.08));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .aw-kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .aw-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .aw-kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .aw-kpi .val { font-size: 19px; font-weight: 700; margin-top: 2px; }
+    .aw-subnav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .aw-subnav button.active { background: var(--blue-dim); color: var(--blue); border-color: var(--blue); }
+    .aw-wiki-layout { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .aw-wiki-layout { grid-template-columns: 1fr; } }
+    .aw-wiki-sidebar { display: flex; flex-direction: column; gap: 6px; }
+    .aw-wiki-sidebar button {
+      text-align: left; padding: 10px 12px; font-size: 13px;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .aw-wiki-sidebar button.active {
+      background: var(--accent-dim); color: var(--accent); border-color: rgba(57,211,153,0.5);
+    }
+    .aw-cit-chip {
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--blue-dim); color: var(--blue); border: 1px solid rgba(88,166,255,0.45);
+      border-radius: 4px; padding: 0 5px; margin: 0 2px; font-size: 11px; font-weight: 700;
+      cursor: pointer; vertical-align: baseline; line-height: 1.5;
+    }
+    .aw-cit-chip:hover { background: var(--blue); color: #091116; }
+    .aw-source-pill {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); text-transform: uppercase;
+    }
+    .aw-source-pre {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+      max-height: 360px; overflow-y: auto; line-height: 1.5;
+    }
+    .aw-modal-backdrop {
+      position: fixed; inset: 0; background: rgba(6, 10, 15, 0.78);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+    }
+    .aw-modal-backdrop.open { display: flex; }
+    .aw-modal-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 720px; width: 100%; padding: 20px; box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-top">
+    <div class="brand">
+      <div class="brand-logo">AW</div>
+      <div>
+        <h1>Account Wiki — DeepWiki for Customer Accounts</h1>
+        <p>Aldervane Therapeutics (Synthetic Demo) · Cohere Embed + Rerank + Command + Qdrant + MCP</p>
+      </div>
+    </div>
+    <div class="key-bar">
+      <span id="modeBadge" class="badge demo">Demo Mode</span>
+      <input id="apiKeyInput" type="password" placeholder="Optional COHERE_API_KEY (Live mode)" style="width: 240px;" />
+      <button class="small" onclick="saveKey()">Use Key</button>
+      <label class="muted" style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+        <input id="forceDemoToggle" type="checkbox" onchange="onForceDemoChange()" /> Force Demo
+      </label>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="accountWikiRoot">
+    <div class="card">Loading Aldervane Therapeutics Account Wiki...</div>
+  </div>
+</main>
+
+<script>
+  const state = {
+    apiKey: localStorage.getItem("cohere_api_key") || "",
+    hasEnvKey: false,
+  };
+
+  function headers() {
+    const h = { "Content-Type": "application/json" };
+    if (state.apiKey) h["X-Cohere-Api-Key"] = state.apiKey;
+    return h;
+  }
+
+  function forceDemo() {
+    const el = document.getElementById("forceDemoToggle");
+    return Boolean(el && el.checked);
+  }
+
+  function saveKey() {
+    state.apiKey = document.getElementById("apiKeyInput").value.trim();
+    localStorage.setItem("cohere_api_key", state.apiKey);
+    refreshStatus().then(() => {
+      if (window.initAccountWiki) window.initAccountWiki();
+    });
+  }
+
+  function onForceDemoChange() {
+    refreshStatus();
+  }
+
+  async function refreshStatus() {
+    try {
+      const res = await fetch("/api/status", { headers: headers() });
+      const data = await res.json();
+      state.hasEnvKey = data.has_env_key;
+      const badge = document.getElementById("modeBadge");
+      const isLive = data.mode === "live" && !forceDemo();
+      badge.className = "badge " + (isLive ? "live" : "demo");
+      badge.textContent = isLive ? "Live Cohere API" : "Demo Mode (Simulated)";
+    } catch (_) {}
+  }
+
+  if (state.apiKey) {
+    document.getElementById("apiKeyInput").value = state.apiKey;
+  }
+  refreshStatus();
+</script>
+<script src="/static/account_wiki.js"></script>
+<script>
+  if (window.initAccountWiki) {
+    window.initAccountWiki();
+  }
+</script>
+</body>
+</html>

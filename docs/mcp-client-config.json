@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "cohere-account-wiki": {
+      "command": "/path/to/cohere-account-wiki/.venv/bin/python",
+      "args": ["-m", "app.account_wiki.mcp_server"],
+      "cwd": "/path/to/cohere-account-wiki",
+      "env": {
+        "COHERE_API_KEY": "your-cohere-api-key-or-omit-for-demo-mode"
+      }
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "opportunity_id": "OPP-2026-0842",
+  "account_name": "Aldervane Therapeutics",
+  "industry": "Biopharma / Life Sciences",
+  "employee_count": 4050,
+  "headquarters": "Boston, MA (US) with EU R&D & Clinical Hubs in Munich (DE) and Basel (CH)",
+  "product": "North for Pharma (North 2 Enterprise)",
+  "deployment_model": "Private VPC (Customer AWS — eu-central-1 & us-east-1)",
+  "contract_term_years": 3,
+  "arr_usd": 2400000,
+  "tcv_usd": 7200000,
+  "signed_date": "2026-09-30",
+  "go_live_date": "2026-09-30",
+  "day_90_checkpoint_date": "2026-12-29",
+  "renewal_date": "2029-09-30",
+  "current_day": 75,
+  "as_of_date": "2026-12-14",
+  "health_score": "Yellow",
+  "renewal_risk": "Medium",
+  "renewal_risk_summary": "Strong R&D literature review ROI (54% time reduction), but Clinical Ops adoption is stalled at 210/300 WAU due to open P2 tickets SUP-1041 (SharePoint connector timeout) and SUP-1044 (slow PDF citation rendering).",
+  "models_licensed": [
+    "command-a-03-2025",
+    "embed-v5.0-fast",
+    "rerank-v5.0-fast"
+  ],
+  "connectors_in_scope": [
+    "SharePoint Online (US + EU eTMF libraries)",
+    "Slack Enterprise Grid",
+    "Jira Cloud"
+  ],
+  "use_cases": [
+    {
+      "id": "UC-1",
+      "name": "Systematic Literature Review Assistant",
+      "department": "R&D (Oncology & Immunology)",
+      "target_users": 140,
+      "current_wau": 118
+    },
+    {
+      "id": "UC-2",
+      "name": "Clinical-Trial Protocol Q&A",
+      "department": "Clinical Operations",
+      "target_users": 110,
+      "current_wau": 52
+    },
+    {
+      "id": "UC-3",
+      "name": "Competitive Landscape Briefs",
+      "department": "Corporate Strategy & Portfolio",
+      "target_users": 50,
+      "current_wau": 40
+    }
+  ],
+  "success_criteria": [
+    {
+      "id": "SC-1",
+      "criterion": "Cut systematic literature review time by 50% (baseline 18 hrs -> <= 9 hrs per review)",
+      "status": "On Track",
+      "current_evidence": "Day-60 QBR R&D benchmark across 34 reviews averaged 8.2 hrs (54% reduction)."
+    },
+    {
+      "id": "SC-2",
+      "criterion": "Reach 300 weekly active users (WAU) by Day 90 (2026-12-29)",
+      "status": "At Risk",
+      "current_evidence": "210 WAU as of Week 12 (Day 75, 2026-12-14); Clinical Ops stuck at 52/110 due to SUP-1041 and SUP-1044."
+    },
+    {
+      "id": "SC-3",
+      "criterion": "EU clinical and R&D data never leaves the eu-central region (eu-central-1 VPC)",
+      "status": "On Track",
+      "current_evidence": "Zero cross-region egress verified in FDE-108 network audit signed off by Tomas Becker on 2026-10-28."
+    }
+  ],
+  "stakeholders": {
+    "customer": [
+      {
+        "name": "Dr. Priya Raman",
+        "title": "VP, R&D Informatics",
+        "role": "Executive Sponsor",
+        "location": "Boston, MA",
+        "sentiment": "Constructive but watching Day-90 WAU target closely"
+      },
+      {
+        "name": "Tomas Becker",
+        "title": "IT Platform Lead, EU",
+        "role": "VPC, Security & SharePoint Owner",
+        "location": "Munich, Germany",
+        "sentiment": "Happy with eu-central residency; frustrated by SharePoint timeout (SUP-1041)"
+      },
+      {
+        "name": "Grace Okafor",
+        "title": "Director, Clinical Operations",
+        "role": "Clinical Ops Champion",
+        "location": "Basel / Boston",
+        "sentiment": "Enthusiastic about protocol chunker accuracy; blocked on broad rollout by SUP-1044 PDF lag"
+      }
+    ],
+    "cohere": [
+      { "name": "Marcus Vance", "role": "Enterprise Account Executive (AE)" },
+      { "name": "Elena Rostova", "role": "Principal Solutions Architect (SA)" },
+      { "name": "Devon Park", "role": "Forward Deployed Engineer Lead (FDE Lead)" },
+      { "name": "Hannah Lin", "role": "Enterprise Customer Success Manager (CSM)" },
+      { "name": "Ravi Patel", "role": "Senior Support Engineer" }
+    ]
+  },
+  "stage_history": [
+    { "stage": "Discovery", "entered": "2026-05-12", "owner": "Marcus Vance" },
+    { "stage": "Technical Validation / PoC", "entered": "2026-06-18", "owner": "Elena Rostova" },
+    { "stage": "Security & EU Residency Review", "entered": "2026-08-03", "owner": "Elena Rostova" },
+    { "stage": "Commercial Negotiation", "entered": "2026-09-04", "owner": "Marcus Vance" },
+    { "stage": "Closed Won", "entered": "2026-09-30", "owner": "Marcus Vance" }
+  ]
+}

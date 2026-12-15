@@ -1,0 +1,24 @@
+{
+  "channel": "#support-aldervane-escalations",
+  "purpose": "Support, FDE, and Core Engineering escalation channel for Aldervane P2 tickets",
+  "messages": [
+    { "ts": "2026-11-01T17:05:00Z", "date": "2026-11-01", "author": "Ravi Patel (Support)", "text": "ESCALATION P2 SUP-1041: Tomas Becker reports EU eTMF SharePoint connector timing out at 900s in eu-central-1. Only ~29k of 48k clinical docs indexed." },
+    { "ts": "2026-11-02T09:30:00Z", "date": "2026-11-02", "author": "Devon Park (FDE Lead)", "text": "Pulled worker logs in eu-central-1 (FDE-121). Microsoft Graph delta-query traverses 6-level nested trial binder folders without checkpointing the deltaLink, so timeout resets crawl to zero." },
+    { "ts": "2026-11-05T14:15:00Z", "date": "2026-11-05", "author": "Ravi Patel (Support)", "text": "Temporary workaround (throttling batch size) got 2k more docs in, but ~19,000 EU clinical trial files still missing. Tomas says no SSO rollout to remaining EU staff until fixed." },
+    { "ts": "2026-11-06T11:00:00Z", "date": "2026-11-06", "author": "Core Connectors Team", "text": "Picked up ENG-4812. Designing checkpointed cursor persistence every 500 items + adaptive 429 backoff. Note: 2 other enterprise SharePoint customers hit similar timeouts above 40k docs." },
+    { "ts": "2026-11-14T17:10:00Z", "date": "2026-11-14", "author": "Ravi Patel (Support)", "text": "ESCALATION P2 SUP-1044: Grace Okafor reports 11-18 second UI freeze whenever Clinical Ops clicks an inline citation on 200-260 page Phase III protocol PDFs." },
+    { "ts": "2026-11-15T10:25:00Z", "date": "2026-11-15", "author": "Devon Park (FDE Lead)", "text": "Profiled SUP-1044 (FDE-123): the North 2 citation viewer fetches the entire 35MB PDF blob and parses all 250 pages on the main browser thread before highlighting the cited span!" },
+    { "ts": "2026-11-19T13:40:00Z", "date": "2026-11-19", "author": "North UI Platform Team", "text": "Created ENG-4839: switching PDF citation viewer to HTTP byte-range lazy page streaming (load cited page +/- 1 only). Expected open time: <1.2s instead of 14s." },
+    { "ts": "2026-11-22T16:05:00Z", "date": "2026-11-22", "author": "Ravi Patel (Support)", "text": "Resolved SUP-1042 (US SharePoint 429 throttling) by dropping parallel Graph workers to 6. EU eTMF timeout (SUP-1041) remains open awaiting ENG-4812." },
+    { "ts": "2026-11-26T09:50:00Z", "date": "2026-11-26", "author": "Hannah Lin (CSM)", "text": "Flagging commercial impact: $2.4M ARR renewal risk is now Medium and $1.1M Year-2 expansion is at risk if SUP-1041 + SUP-1044 keep Clinical Ops stuck at 52/110 WAU." },
+    { "ts": "2026-12-02T15:12:00Z", "date": "2026-12-02", "author": "Core Connectors Team", "text": "ENG-4812 PR up! Stress-tested against a synthetic 60,000-file nested SharePoint tree — resumed cleanly across checkpoints with zero timeout." },
+    { "ts": "2026-12-04T11:30:00Z", "date": "2026-12-04", "author": "Ravi Patel (Support)", "text": "Updated Tomas & Grace after yesterday's Day-60 QBR. Both appreciated transparent ETAs (Dec 18 for ENG-4812, Dec 20 for ENG-4839) but stressed zero slip." },
+    { "ts": "2026-12-06T14:20:00Z", "date": "2026-12-06", "author": "Devon Park (FDE Lead)", "text": "Patched rotated landscape dosing-table highlight box offset (SUP-1045) in chunk metadata, so once ENG-4839 ships, citation highlights will be instant AND pixel-accurate." },
+    { "ts": "2026-12-09T10:45:00Z", "date": "2026-12-09", "author": "North UI Platform Team", "text": "ENG-4839 benchmark on Aldervane's anonymized 245-page sample PDF: citation preview dropped from 15.6s to 0.9s! Entering code review today." },
+    { "ts": "2026-12-11T16:30:00Z", "date": "2026-12-11", "author": "Core Connectors Team", "text": "ENG-4812 merged to release branch; building eu-central-1 VPC container image for staging validation with Devon." },
+    { "ts": "2026-12-13T12:15:00Z", "date": "2026-12-13", "author": "Devon Park (FDE Lead)", "text": "Staging run of ENG-4812 in Aldervane's eu-central-1 non-prod VPC indexed 20k files with 40 checkpoints and zero errors. Ready for Dec 18 prod window." },
+    { "ts": "2026-12-14T08:40:00Z", "date": "2026-12-14", "author": "Ravi Patel (Support)", "text": "Day-75 escalation summary: 2 open P2s remain (SUP-1041 / ENG-4812 ETA Dec 18; SUP-1044 / ENG-4839 ETA Dec 20). Zero P1s. All other 13 support tickets resolved within SLA." },
+    { "ts": "2026-12-14T09:05:00Z", "date": "2026-12-14", "author": "Hannah Lin (CSM)", "text": "Thanks Ravi & Devon — bringing this exact timeline to tomorrow's Day-75 war-room with Dr. Priya Raman, Tomas, and Grace." },
+    { "ts": "2026-12-14T09:20:00Z", "date": "2026-12-14", "author": "Marcus Vance (AE)", "text": "Also feeding both P2 themes + our reusable pharma FDE skills (PROD-312 / PROD-315) into this week's Product Friction Digest so Product sees the full ARR impact." }
+  ]
+}

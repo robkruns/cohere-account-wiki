@@ -1,0 +1,769 @@
+/* Account Wiki ('DeepWiki for Customer Accounts') — Aldervane Therapeutics Demo UI */
+(function () {
+  "use strict";
+
+  let wikiState = {
+    initialized: false,
+    activeView: "ask",
+    activeSection: "overview",
+    wikiData: null,
+    statusData: null,
+    askHistory: [],
+    briefData: null,
+    digestData: null,
+    citationRegistry: {},
+  };
+
+  function wikiHeaders() {
+    const h = { "Content-Type": "application/json" };
+    const k = sessionStorage.getItem("cohere_api_key");
+    if (k) h["X-Cohere-Api-Key"] = k;
+    return h;
+  }
+
+  function isForceDemo() {
+    const el = document.getElementById("forceDemoToggle");
+    return Boolean(el && el.checked);
+  }
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function registerCitations(citations, prefix) {
+    (citations || []).forEach((c) => {
+      wikiState.citationRegistry[`${prefix}:${c.index}`] = c;
+    });
+  }
+
+  function renderCitedMarkdown(md, citations, prefix) {
+    registerCitations(citations, prefix);
+    const lines = String(md || "").split("\n");
+    let html = "";
+    let inList = false;
+
+    const formatInline = (line) => {
+      let s = esc(line);
+      s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/`([^`]+)`/g, '<code class="aw-code">$1</code>');
+      s = s.replace(/\[(\d+)\]/g, (_, n) => {
+        const key = `${prefix}:${n}`;
+        const cit = wikiState.citationRegistry[key];
+        const title = cit ? esc(`${cit.title} (${cit.file})`) : `Source ${n}`;
+        return `<button type="button" class="aw-cit-chip" title="${title}" onclick="window.openWikiCitation('${esc(key)}')">[${n}]</button>`;
+      });
+      return s;
+    };
+
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) {
+        if (inList) {
+          html += "</ul>";
+          inList = false;
+        }
+        continue;
+      }
+      if (line.startsWith("### ")) {
+        if (inList) { html += "</ul>"; inList = false; }
+        html += `<h4 class="aw-h4">${formatInline(line.slice(4))}</h4>`;
+      } else if (line.startsWith("## ")) {
+        if (inList) { html += "</ul>"; inList = false; }
+        html += `<h3 class="aw-h3">${formatInline(line.slice(3))}</h3>`;
+      } else if (line.startsWith("# ")) {
+        if (inList) { html += "</ul>"; inList = false; }
+        html += `<h2 class="aw-h2">${formatInline(line.slice(2))}</h2>`;
+      } else if (/^[-*]\s+/.test(line) || /^\d+\.\s+/.test(line)) {
+        if (!inList) {
+          html += '<ul class="aw-list">';
+          inList = true;
+        }
+        const body = line.replace(/^([-*]|\d+\.)\s+/, "");
+        html += `<li>${formatInline(body)}</li>`;
+      } else {
+        if (inList) { html += "</ul>"; inList = false; }
+        html += `<p class="aw-p">${formatInline(line)}</p>`;
+      }
+    }
+    if (inList) html += "</ul>";
+    return html;
+  }
+
+  window.openWikiCitation = async function (key) {
+    let cit = wikiState.citationRegistry[key];
+    if (!cit) return;
+    if (!cit.text && cit.chunk_id) {
+      try {
+        const r = await fetch(`/api/account-wiki/chunk/${encodeURIComponent(cit.chunk_id)}`);
+        if (r.ok) cit = Object.assign({}, cit, await r.json());
+      } catch (_) {}
+    }
+    const drawer = document.getElementById("awCitationDrawer");
+    const body = document.getElementById("awCitationDrawerBody");
+    if (!drawer || !body) return;
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px;">
+        <div>
+          <span class="badge badge-blue">${esc(cit.source_type || "source")}</span>
+          <span class="badge badge-demo" style="margin-left:6px;">${esc(cit.date || "")}</span>
+          <h3 style="margin:8px 0 2px; font-size:16px;">[${esc(cit.index)}] ${esc(cit.title)}</h3>
+          <div style="font-size:12px; color:var(--muted); font-family:var(--font-mono);">${esc(cit.file)} · ${esc(cit.author || "")}</div>
+        </div>
+        <button type="button" class="secondary" onclick="window.closeWikiCitation()">Close</button>
+      </div>
+      ${cit.rerank_score != null ? `<div style="font-size:12px; color:var(--accent); margin-bottom:10px;">Cohere Rerank score: <strong>${Number(cit.rerank_score).toFixed(4)}</strong> · Chunk ID: <code>${esc(cit.chunk_id)}</code></div>` : ""}
+      <pre class="aw-source-pre">${esc(cit.text || cit.excerpt || "")}</pre>
+    `;
+    drawer.style.display = "flex";
+  };
+
+  window.closeWikiCitation = function () {
+    const drawer = document.getElementById("awCitationDrawer");
+    if (drawer) drawer.style.display = "none";
+  };
+
+  async function renderMermaidBlocks() {
+    if (!window.mermaid) return;
+    try {
+      window.mermaid.initialize({
+        startOnLoad: false,
+        theme: "dark",
+        securityLevel: "loose",
+        themeVariables: {
+          primaryColor: "#1f2833",
+          primaryTextColor: "#e8eef5",
+          primaryBorderColor: "#39d399",
+          lineColor: "#58a6ff",
+          secondaryColor: "#171e26",
+          tertiaryColor: "#0f1419",
+          fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
+        },
+      });
+      const nodes = document.querySelectorAll("#accountWikiRoot .mermaid:not([data-processed])");
+      if (nodes.length > 0) {
+        await window.mermaid.run({ nodes });
+      }
+    } catch (err) {
+      console.warn("Mermaid render fallback:", err);
+    }
+  }
+
+  function renderAdoptionChartSvg(series) {
+    if (!series || !series.length) return "";
+    const W = 680, H = 240, padL = 46, padR = 24, padT = 22, padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const maxY = 320;
+    const xAt = (i) => padL + (i / Math.max(1, series.length - 1)) * plotW;
+    const yAt = (v) => padT + plotH - (v / maxY) * plotH;
+
+    const linePts = series.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.total_wau).toFixed(1)}`).join(" ");
+    const areaPts = `${padL},${yAt(0).toFixed(1)} ${linePts} ${xAt(series.length - 1).toFixed(1)},${yAt(0).toFixed(1)}`;
+    const targetY = yAt(300).toFixed(1);
+
+    const gridLines = [0, 100, 200, 300].map((val) => {
+      const y = yAt(val).toFixed(1);
+      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#2c3847" stroke-dasharray="3 3"/>
+              <text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" fill="#93a4b8" font-size="11">${val}</text>`;
+    }).join("");
+
+    const dots = series.map((r, i) => {
+      const cx = xAt(i).toFixed(1);
+      const cy = yAt(r.total_wau).toFixed(1);
+      const isLast = i === series.length - 1;
+      return `<circle cx="${cx}" cy="${cy}" r="${isLast ? 5.5 : 3.5}" fill="${isLast ? "#f2b84b" : "#39d399"}" stroke="#0f1419" stroke-width="1.5">
+                <title>${r.week} (Day ${r.day}): ${r.total_wau} WAU (Lit: ${r.lit_review_wau}, Protocol: ${r.protocol_qa_wau}, Strategy: ${r.comp_briefs_wau})</title>
+              </circle>
+              ${i % 2 === 0 || isLast ? `<text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#93a4b8" font-size="10">${r.week}</text>` : ""}
+              ${isLast ? `<text x="${Number(cx) - 6}" y="${Number(cy) - 10}" text-anchor="end" fill="#f2b84b" font-size="11" font-weight="700">210 WAU (Day 75)</text>` : ""}`;
+    }).join("");
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%; max-width:720px; height:auto; display:block; background:#0f1419; border:1px solid var(--border); border-radius:8px; padding:4px;">
+        ${gridLines}
+        <line x1="${padL}" y1="${targetY}" x2="${W - padR}" y2="${targetY}" stroke="#ff7b72" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="${W - padR - 4}" y="${Number(targetY) - 6}" text-anchor="end" fill="#ff7b72" font-size="11" font-weight="700">Day-90 Target: 300 WAU</text>
+        <polygon points="${areaPts}" fill="rgba(57, 211, 153, 0.14)"/>
+        <polyline points="${linePts}" fill="none" stroke="#39d399" stroke-width="2.6"/>
+        ${dots}
+      </svg>
+    `;
+  }
+
+  function renderLoopDiagramSvg() {
+    return `
+      <svg viewBox="0 0 880 390" style="width:100%; height:auto; display:block; background:#0f1419; border:1px solid var(--border); border-radius:10px;">
+        <defs>
+          <marker id="awArrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#39d399"/>
+          </marker>
+          <marker id="awArrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#58a6ff"/>
+          </marker>
+          <marker id="awArrowAmber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#f2b84b"/>
+          </marker>
+        </defs>
+
+        <!-- Orbiting teams (Read & Write) -->
+        <rect x="28" y="34" width="188" height="72" rx="10" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
+        <text x="122" y="63" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Presales &amp; SAs</text>
+        <text x="122" y="83" text-anchor="middle" fill="#93a4b8" font-size="11">Discovery · Promises · VPC Spec</text>
+
+        <rect x="28" y="276" width="188" height="72" rx="10" fill="#171e26" stroke="#39d399" stroke-width="1.5"/>
+        <text x="122" y="305" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">FDE &amp; Services</text>
+        <text x="122" y="325" text-anchor="middle" fill="#93a4b8" font-size="11">Custom Skills · Audits · Jira</text>
+
+        <rect x="266" y="22" width="194" height="64" rx="10" fill="#171e26" stroke="#f2b84b" stroke-width="1.5"/>
+        <text x="363" y="49" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Customer Success</text>
+        <text x="363" y="68" text-anchor="middle" fill="#93a4b8" font-size="11">QBRs · WAU Adoption · Renewal</text>
+
+        <rect x="266" y="300" width="194" height="64" rx="10" fill="#171e26" stroke="#ff7b72" stroke-width="1.5"/>
+        <text x="363" y="327" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Support Engineering</text>
+        <text x="363" y="346" text-anchor="middle" fill="#93a4b8" font-size="11">P2 Escalations · Root Causes</text>
+
+        <!-- Center Hub: Account Wiki -->
+        <rect x="242" y="138" width="242" height="108" rx="14" fill="rgba(57,211,153,0.12)" stroke="#39d399" stroke-width="2.5"/>
+        <text x="363" y="172" text-anchor="middle" fill="#39d399" font-size="16" font-weight="800">ACCOUNT WIKI</text>
+        <text x="363" y="194" text-anchor="middle" fill="#e8eef5" font-size="12">Cohere Embed · Rerank · Command</text>
+        <text x="363" y="213" text-anchor="middle" fill="#93a4b8" font-size="11">Always-current · Cited · Web UI + MCP</text>
+        <text x="363" y="232" text-anchor="middle" fill="#93a4b8" font-size="10">Read &amp; Write by Humans + Agents</text>
+
+        <!-- Bidirectional Read/Write connectors -->
+        <line x1="216" y1="86" x2="262" y2="140" stroke="#58a6ff" stroke-width="2" marker-end="url(#awArrowBlue)"/>
+        <line x1="216" y1="292" x2="262" y2="244" stroke="#39d399" stroke-width="2" marker-end="url(#awArrowGreen)"/>
+        <line x1="363" y1="86" x2="363" y2="134" stroke="#f2b84b" stroke-width="2" marker-end="url(#awArrowAmber)"/>
+        <line x1="363" y1="300" x2="363" y2="250" stroke="#ff7b72" stroke-width="2" marker-end="url(#awArrowGreen)"/>
+
+        <!-- Outputs on the Right -->
+        <rect x="598" y="64" width="252" height="92" rx="12" fill="#171e26" stroke="#58a6ff" stroke-width="2"/>
+        <text x="724" y="92" text-anchor="middle" fill="#58a6ff" font-size="13" font-weight="800">OUTPUT 1: DEPLOYMENT BRIEFS</text>
+        <text x="724" y="114" text-anchor="middle" fill="#e8eef5" font-size="11.5">Zero-loss Presales → FDE handoff</text>
+        <text x="724" y="133" text-anchor="middle" fill="#93a4b8" font-size="11">Promises, VPC guardrails, risks cited</text>
+
+        <rect x="598" y="224" width="252" height="102" rx="12" fill="#171e26" stroke="#39d399" stroke-width="2"/>
+        <text x="724" y="252" text-anchor="middle" fill="#39d399" font-size="13" font-weight="800">OUTPUT 2: PRODUCT &amp; VERTICALS</text>
+        <text x="724" y="274" text-anchor="middle" fill="#e8eef5" font-size="11.5">Weekly Friction Digest (ARR at risk)</text>
+        <text x="724" y="293" text-anchor="middle" fill="#93a4b8" font-size="11">Reusable FDE skills → Core Roadmap</text>
+        <text x="724" y="311" text-anchor="middle" fill="#f2b84b" font-size="10.5">(e.g. PubMed + Chunker = $6.1M Pharma ARR)</text>
+
+        <!-- Arrows out from Account Wiki to Outputs -->
+        <path d="M 484 176 C 538 176, 542 110, 594 110" fill="none" stroke="#58a6ff" stroke-width="2.4" marker-end="url(#awArrowBlue)"/>
+        <path d="M 484 210 C 538 210, 542 274, 594 274" fill="none" stroke="#39d399" stroke-width="2.4" marker-end="url(#awArrowGreen)"/>
+      </svg>
+    `;
+  }
+
+  function renderSectionExtras(sectionId, structured) {
+    if (!structured) return "";
+    const opp = structured.opportunity || {};
+
+    if (sectionId === "promises") {
+      const rows = (opp.success_criteria || []).map((sc) => {
+        const isRisk = sc.status.toLowerCase().includes("risk");
+        return `
+          <tr>
+            <td><strong>${esc(sc.id)}</strong></td>
+            <td>${esc(sc.criterion)}</td>
+            <td><span class="badge ${isRisk ? "badge-coral" : "badge-live"}">${esc(sc.status)}</span></td>
+            <td>${esc(sc.current_evidence)}</td>
+          </tr>`;
+      }).join("");
+      return `
+        <div class="card" style="margin-top:14px;">
+          <h4 style="margin:0 0 10px;">Contractual Success Criteria Scorecard</h4>
+          <div style="overflow-x:auto;">
+            <table class="matrix">
+              <thead><tr><th>ID</th><th>Promise</th><th>Status</th><th>Verified Evidence</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    if (sectionId === "deployment") {
+      const diagram = (structured.diagrams || {}).deployment || "";
+      return `
+        <div class="card" style="margin-top:14px;">
+          <h4 style="margin:0 0 8px;">Aldervane Dual-Region Private VPC Architecture</h4>
+          <p class="subtitle" style="margin:0 0 10px;">Strict EU residency boundary in <code>eu-central-1</code> (Frankfurt) verified by FDE-108 egress audit.</p>
+          <div class="mermaid">${esc(diagram)}</div>
+        </div>`;
+    }
+
+    if (sectionId === "people") {
+      const cust = (opp.stakeholders || {}).customer || [];
+      const coh = (opp.stakeholders || {}).cohere || [];
+      return `
+        <div class="grid-2" style="margin-top:14px;">
+          <div class="card">
+            <h4 style="margin:0 0 10px;">Aldervane Therapeutics Stakeholders</h4>
+            ${cust.map((p) => `
+              <div style="padding:10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--surface-2);">
+                <div style="display:flex; justify-content:space-between; gap:8px;">
+                  <strong>${esc(p.name)}</strong>
+                  <span class="badge badge-blue">${esc(p.role)}</span>
+                </div>
+                <div style="font-size:12px; color:var(--muted); margin-top:2px;">${esc(p.title)} · ${esc(p.location)}</div>
+                <div style="font-size:12.5px; margin-top:6px;">${esc(p.sentiment)}</div>
+              </div>`).join("")}
+          </div>
+          <div class="card">
+            <h4 style="margin:0 0 10px;">Cohere Account &amp; Delivery Team</h4>
+            ${coh.map((p) => `
+              <div style="padding:10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--surface-2); display:flex; justify-content:space-between; align-items:center;">
+                <strong>${esc(p.name)}</strong>
+                <span style="font-size:12px; color:var(--muted);">${esc(p.role)}</span>
+              </div>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    if (sectionId === "adoption") {
+      const ucs = opp.use_cases || [];
+      return `
+        <div class="card" style="margin-top:14px;">
+          <h4 style="margin:0 0 8px;">12-Week Adoption Trajectory vs. 300 WAU Day-90 Target</h4>
+          ${renderAdoptionChartSvg(structured.usage_series || [])}
+          <h4 style="margin:16px 0 8px;">Current WAU by Use Case (Day 75)</h4>
+          <div class="grid-3">
+            ${ucs.map((uc) => {
+              const pct = Math.min(100, Math.round((uc.current_wau / uc.target_users) * 100));
+              const color = pct >= 75 ? "var(--accent)" : "var(--coral)";
+              return `
+                <div style="padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+                  <div style="font-size:12px; color:var(--muted);">${esc(uc.department)}</div>
+                  <div style="font-weight:700; font-size:13.5px; margin:2px 0 6px;">${esc(uc.name)}</div>
+                  <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                    <span><strong>${uc.current_wau}</strong> / ${uc.target_users} WAU</span>
+                    <span style="color:${color}; font-weight:700;">${pct}%</span>
+                  </div>
+                  <div style="height:7px; background:#0f1419; border-radius:999px; overflow:hidden;">
+                    <div style="width:${pct}%; height:100%; background:${color};"></div>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+
+    if (sectionId === "issues") {
+      const p2s = structured.open_p2_tickets || [];
+      return `
+        <div class="card" style="margin-top:14px;">
+          <h4 style="margin:0 0 10px;">Active P2 Support Escalations (${p2s.length})</h4>
+          <div class="grid-2">
+            ${p2s.map((t) => `
+              <div style="padding:12px; border:1px solid rgba(255,123,114,0.45); border-radius:8px; background:var(--coral-dim);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <strong>${esc(t.id)} · ${esc(t.priority)} Open</strong>
+                  <span style="font-size:11.5px; font-family:var(--font-mono);">${esc((t.linked_jira || []).join(", "))}</span>
+                </div>
+                <div style="font-weight:700; font-size:13.5px; margin-bottom:6px;">${esc(t.summary)}</div>
+                <div style="font-size:12.5px; color:var(--text);">${esc(t.details)}</div>
+              </div>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    return "";
+  }
+
+  function renderCitationsStrip(citations, prefix) {
+    if (!citations || !citations.length) return "";
+    registerCitations(citations, prefix);
+    return `
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <div style="font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:8px;">
+          Clickable Grounding Sources (click any source to inspect exact chunk)
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${citations.map((c) => `
+            <button type="button" class="aw-source-pill" onclick="window.openWikiCitation('${esc(prefix)}:${c.index}')">
+              <strong>[${c.index}]</strong> ${esc(c.title)} <span style="opacity:0.7;">· ${esc(c.date)}</span>
+            </button>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  function renderAskView() {
+    const preloaded = (wikiState.statusData && wikiState.statusData.preloaded_questions) || [
+      "What did we promise Aldervane on EU data residency?",
+      "Why is adoption behind target?",
+      "What custom work has the FDE built, and is it reusable?",
+    ];
+
+    const historyHtml = wikiState.askHistory.length
+      ? wikiState.askHistory.map((item, idx) => `
+          <div class="card" style="margin-top:14px; border-left:3px solid var(--accent);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+              <div style="font-weight:700; font-size:14.5px; color:var(--blue);">Q: ${esc(item.question)}</div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span class="badge ${item.mode === "live" ? "badge-live" : "badge-demo"}">${esc(item.mode)}</span>
+                <span style="font-size:11.5px; color:var(--muted); font-family:var(--font-mono);">${item.latency_ms} ms · ${esc((item.models || {}).chat || "command-a-03-2025")}</span>
+              </div>
+            </div>
+            <div class="aw-md">${renderCitedMarkdown(item.answer, item.citations, `ask-${idx}`)}</div>
+            ${renderCitationsStrip(item.citations, `ask-${idx}`)}
+          </div>`).join("")
+      : `<div class="card" style="margin-top:14px; text-align:center; padding:28px; color:var(--muted);">
+           Click any pre-loaded question above — or ask your own — to run <strong>Cohere Embed → Qdrant → Cohere Rerank → Cohere Command</strong> with clickable inline citations.
+         </div>`;
+
+    return `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">Ask the Account</h3>
+            <div style="font-size:12.5px; color:var(--muted);">Natural-language Q&amp;A across CRM, presales notes, Slack, Jira, Support, calls, usage CSV &amp; FDE code.</div>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+          ${preloaded.map((q) => `
+            <button type="button" class="secondary aw-preset-btn" onclick="window.askAccountWiki(${JSON.stringify(q).replace(/"/g, "&quot;")})">
+              ${esc(q)}
+            </button>`).join("")}
+        </div>
+        <div style="display:flex; gap:8px;">
+          <input id="awAskInput" type="text" style="flex:1;" placeholder="Ask anything about Aldervane Therapeutics (e.g., renewal risk, P2 ETAs, stakeholders)..." onkeydown="if(event.key==='Enter') window.askAccountWiki();" />
+          <button id="awAskBtn" type="button" onclick="window.askAccountWiki()">Ask</button>
+        </div>
+      </div>
+      <div id="awAskResults">${historyHtml}</div>
+    `;
+  }
+
+  function renderWikiPagesView() {
+    if (!wikiState.wikiData) return '<div class="card">Loading Account Wiki pages...</div>';
+    const order = wikiState.wikiData.sections_order || Object.keys(wikiState.wikiData.pages || {});
+    const page = wikiState.wikiData.pages[wikiState.activeSection] || wikiState.wikiData.pages[order[0]];
+    if (!page) return '<div class="card">No wiki pages built yet.</div>';
+
+    return `
+      <div class="aw-wiki-layout">
+        <aside class="aw-wiki-sidebar card">
+          <div style="font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px;">Generated Wiki Pages (7)</div>
+          ${order.map((sid) => {
+            const p = wikiState.wikiData.pages[sid];
+            const active = sid === page.id;
+            return `<button type="button" class="aw-side-btn ${active ? "active" : ""}" onclick="window.selectWikiSection('${esc(sid)}')">${esc(p.title)}</button>`;
+          }).join("")}
+        </aside>
+        <div class="aw-wiki-content">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0 0 2px;">${esc(page.title)}</h3>
+                <div style="font-size:12.5px; color:var(--muted);">${esc(page.subtitle)}</div>
+              </div>
+              <span class="badge ${wikiState.wikiData.mode === "live" ? "badge-live" : "badge-demo"}">
+                ${esc(wikiState.wikiData.mode)} · ${page.citations.length} citations
+              </span>
+            </div>
+            <div class="aw-md">${renderCitedMarkdown(page.markdown, page.citations, `page-${page.id}`)}</div>
+            ${renderCitationsStrip(page.citations, `page-${page.id}`)}
+          </div>
+          ${renderSectionExtras(page.id, wikiState.wikiData.structured)}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBriefView() {
+    const b = wikiState.briefData;
+    return `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="margin:0 0 2px;">Presales-to-FDE Deployment Brief Generator</h3>
+            <div style="font-size:12.5px; color:var(--muted);">One-click cited handoff brief covering use cases, success criteria, architecture, stakeholders, promises &amp; risks.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="awGenBriefBtn" type="button" onclick="window.generateDeploymentBrief()">Generate Deployment Brief</button>
+            ${b ? `<button type="button" class="secondary" onclick="window.copyWikiMarkdown('brief')">Copy Markdown</button>` : ""}
+          </div>
+        </div>
+      </div>
+      ${b ? `
+        <div class="card" style="margin-top:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span class="badge ${b.mode === "live" ? "badge-live" : "badge-demo"}">${esc(b.mode)} · ${b.latency_ms} ms</span>
+            <span style="font-size:12px; color:var(--muted);">Generated ${esc(b.generated_at)}</span>
+          </div>
+          <div class="aw-md">${renderCitedMarkdown(b.markdown, b.citations, "brief")}</div>
+          ${renderCitationsStrip(b.citations, "brief")}
+        </div>` : `
+        <div class="card" style="margin-top:14px; text-align:center; padding:28px; color:var(--muted);">
+          Click <strong>Generate Deployment Brief</strong> to compile a cited handoff brief from CRM, presales notes, calls &amp; Jira in seconds.
+        </div>`}
+    `;
+  }
+
+  function renderDigestView() {
+    const d = wikiState.digestData;
+    return `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="margin:0 0 2px;">Weekly Product Friction Digest</h3>
+            <div style="font-size:12.5px; color:var(--muted);">Clusters all 40 Support &amp; Jira tickets into themes ranked by ARR at risk, framed as a weekly note to Product.</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="awGenDigestBtn" type="button" onclick="window.generateFrictionDigest()">Generate Friction Digest</button>
+            ${d ? `<button type="button" class="secondary" onclick="window.copyWikiMarkdown('digest')">Copy Markdown</button>` : ""}
+          </div>
+        </div>
+      </div>
+      ${d ? `
+        <div class="card" style="margin-top:14px;">
+          <h4 style="margin:0 0 10px;">Ticket Themes Ranked by ARR Impact (${d.total_tickets_analyzed} tickets clustered)</h4>
+          <div style="overflow-x:auto;">
+            <table class="matrix">
+              <thead>
+                <tr><th>Theme</th><th>ARR Impact</th><th>Severity</th><th>Open / Total</th><th>Linked Tickets</th><th>Product Ask</th></tr>
+              </thead>
+              <tbody>
+                ${(d.clusters || []).slice(0, 6).map((c) => `
+                  <tr>
+                    <td><strong>${esc(c.theme)}</strong></td>
+                    <td style="font-family:var(--font-mono); color:var(--amber); font-weight:700;">$${(c.arr_at_risk_usd / 1e6).toFixed(1)}M</td>
+                    <td><span class="badge ${c.open_count > 0 ? "badge-coral" : "badge-live"}">${esc(c.severity)}</span></td>
+                    <td><strong>${c.open_count}</strong> / ${c.total_tickets}</td>
+                    <td style="font-size:11.5px; font-family:var(--font-mono);">${esc([...c.support_tickets, ...c.jira_tickets].slice(0, 4).join(", "))}</td>
+                    <td style="font-size:12.5px;">${esc(c.product_ask)}</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span class="badge ${d.mode === "live" ? "badge-live" : "badge-demo"}">${esc(d.mode)} · ${d.latency_ms} ms</span>
+            <span style="font-size:12px; color:var(--muted);">Weekly Note to Product</span>
+          </div>
+          <div class="aw-md">${renderCitedMarkdown(d.markdown, d.citations, "digest")}</div>
+          ${renderCitationsStrip(d.citations, "digest")}
+        </div>` : `
+        <div class="card" style="margin-top:14px; text-align:center; padding:28px; color:var(--muted);">
+          Click <strong>Generate Friction Digest</strong> to cluster all 25 Jira + 15 Support tickets by ARR at risk.
+        </div>`}
+    `;
+  }
+
+  function renderLoopView() {
+    const pipeline = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams.pipeline) || "";
+    const mcpSnippet = JSON.stringify(
+      {
+        mcpServers: {
+          "cohere-account-wiki": {
+            command: ".venv/bin/python",
+            args: ["-m", "app.account_wiki.mcp_server"],
+            env: { COHERE_API_KEY: "${COHERE_API_KEY}" },
+          },
+        },
+      },
+      null,
+      2
+    );
+    return `
+      <div class="card">
+        <h3 style="margin:0 0 4px;">The Account Wiki Operating Loop</h3>
+        <p class="subtitle" style="margin:0 0 12px;">Presales/SAs, FDE &amp; Services, Customer Success, and Support continuously read from and write to the Account Wiki — producing zero-loss <strong>Deployment Briefs</strong> and ARR-ranked <strong>Product &amp; Verticals</strong> evidence.</p>
+        ${renderLoopDiagramSvg()}
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <h3 style="margin:0 0 4px;">End-to-End Cohere RAG &amp; Serving Architecture</h3>
+        <p class="subtitle" style="margin:0 0 10px;">Ingest → Cohere Embed (<code>embed-v5.0-fast</code>) → Qdrant → Cohere Rerank (<code>rerank-v5.0-fast</code>) → Cohere Command (<code>command-a-03-2025</code>) → Wiki / Web UI / MCP.</p>
+        <div class="mermaid">${esc(pipeline)}</div>
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <h3 style="margin:0 0 6px;">Agent Access via MCP Server</h3>
+        <p class="subtitle" style="margin:0 0 10px;">Any MCP client (Devin, Claude Desktop, or a North 2 agent) can query Aldervane's wiki using 4 stdio tools: <code>ask_account(question)</code>, <code>get_wiki_page(section)</code>, <code>get_deployment_brief()</code>, and <code>get_friction_digest()</code>.</p>
+        <pre class="aw-source-pre">${esc(mcpSnippet)}</pre>
+      </div>
+    `;
+  }
+
+  function renderRoot() {
+    const root = document.getElementById("accountWikiRoot");
+    if (!root) return;
+    const st = wikiState.statusData || {};
+    const opp = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.opportunity) || {};
+
+    let bodyHtml = "";
+    if (wikiState.activeView === "ask") bodyHtml = renderAskView();
+    else if (wikiState.activeView === "wiki") bodyHtml = renderWikiPagesView();
+    else if (wikiState.activeView === "brief") bodyHtml = renderBriefView();
+    else if (wikiState.activeView === "digest") bodyHtml = renderDigestView();
+    else if (wikiState.activeView === "loop") bodyHtml = renderLoopView();
+
+    root.innerHTML = `
+      <div class="card aw-hero">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <h2 style="margin:0; font-size:20px;">Aldervane Therapeutics — Account Wiki</h2>
+              <span class="badge badge-blue">North for Pharma · Private VPC</span>
+              <span class="badge badge-demo">100% Synthetic Data</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">
+              DeepWiki for customer accounts · ${st.chunk_count || 0} indexed chunks in ${esc(st.vector_store || "Qdrant")} · Cohere Embed + Rerank + Command
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <button id="awRebuildBtn" type="button" class="secondary" onclick="window.rebuildAccountWiki()">Rebuild Wiki</button>
+          </div>
+        </div>
+        <div class="aw-kpi-row">
+          <div class="aw-kpi"><span class="aw-kpi-label">Contract ARR</span><strong>$2.4M</strong><small>3-yr · Renews ${esc(opp.renewal_date || "2029-09-30")}</small></div>
+          <div class="aw-kpi"><span class="aw-kpi-label">Deployment Day</span><strong>Day 75 / 90</strong><small>Gate: ${esc(opp.day_90_checkpoint_date || "2026-12-29")}</small></div>
+          <div class="aw-kpi"><span class="aw-kpi-label">Weekly Active Users</span><strong style="color:var(--amber);">210 / 300</strong><small>-90 vs Day-90 Target</small></div>
+          <div class="aw-kpi"><span class="aw-kpi-label">Renewal Risk</span><strong style="color:var(--coral);">Medium</strong><small>2 Open P2s (SUP-1041, SUP-1044)</small></div>
+        </div>
+      </div>
+
+      <div class="aw-subnav">
+        <button type="button" class="${wikiState.activeView === "ask" ? "active" : ""}" onclick="window.switchWikiView('ask')">1. Ask the Account</button>
+        <button type="button" class="${wikiState.activeView === "wiki" ? "active" : ""}" onclick="window.switchWikiView('wiki')">2. Wiki Pages (7)</button>
+        <button type="button" class="${wikiState.activeView === "brief" ? "active" : ""}" onclick="window.switchWikiView('brief')">3. Deployment Brief</button>
+        <button type="button" class="${wikiState.activeView === "digest" ? "active" : ""}" onclick="window.switchWikiView('digest')">4. Friction Digest</button>
+        <button type="button" class="${wikiState.activeView === "loop" ? "active" : ""}" onclick="window.switchWikiView('loop')">5. Feedback Loop &amp; MCP</button>
+      </div>
+
+      ${bodyHtml}
+
+      <div id="awCitationDrawer" class="aw-modal-backdrop" style="display:none;" onclick="if(event.target===this) window.closeWikiCitation()">
+        <div class="aw-modal-card" id="awCitationDrawerBody"></div>
+      </div>
+    `;
+    renderMermaidBlocks();
+  }
+
+  window.switchWikiView = function (view) {
+    wikiState.activeView = view;
+    renderRoot();
+  };
+
+  window.selectWikiSection = function (sectionId) {
+    wikiState.activeSection = sectionId;
+    renderRoot();
+  };
+
+  window.askAccountWiki = async function (presetQuestion) {
+    const input = document.getElementById("awAskInput");
+    const q = (presetQuestion || (input ? input.value : "")).trim();
+    if (!q) return;
+    if (input) input.value = q;
+    const btn = document.getElementById("awAskBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Searching & citing..."; }
+    try {
+      const res = await fetch("/api/account-wiki/ask", {
+        method: "POST",
+        headers: wikiHeaders(),
+        body: JSON.stringify({ question: q, force_demo: isForceDemo() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Ask failed");
+      wikiState.askHistory.unshift(data);
+      renderRoot();
+    } catch (err) {
+      alert("Account Wiki Ask error: " + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = "Ask"; }
+    }
+  };
+
+  window.generateDeploymentBrief = async function () {
+    const btn = document.getElementById("awGenBriefBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Generating brief..."; }
+    try {
+      const res = await fetch("/api/account-wiki/deployment-brief", {
+        method: "POST",
+        headers: wikiHeaders(),
+        body: JSON.stringify({ force_demo: isForceDemo() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Brief generation failed");
+      wikiState.briefData = data;
+      renderRoot();
+    } catch (err) {
+      alert("Deployment Brief error: " + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = "Generate Deployment Brief"; }
+    }
+  };
+
+  window.generateFrictionDigest = async function () {
+    const btn = document.getElementById("awGenDigestBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Clustering 40 tickets..."; }
+    try {
+      const res = await fetch("/api/account-wiki/friction-digest", {
+        method: "POST",
+        headers: wikiHeaders(),
+        body: JSON.stringify({ force_demo: isForceDemo() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Friction digest failed");
+      wikiState.digestData = data;
+      renderRoot();
+    } catch (err) {
+      alert("Friction Digest error: " + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = "Generate Friction Digest"; }
+    }
+  };
+
+  window.rebuildAccountWiki = async function () {
+    const btn = document.getElementById("awRebuildBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "Rebuilding..."; }
+    try {
+      const res = await fetch("/api/account-wiki/rebuild", {
+        method: "POST",
+        headers: wikiHeaders(),
+        body: JSON.stringify({ force_demo: isForceDemo(), force_rebuild: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Rebuild failed");
+      wikiState.wikiData = data;
+      wikiState.statusData = Object.assign({}, wikiState.statusData || {}, data.stats || {});
+      renderRoot();
+    } catch (err) {
+      alert("Rebuild error: " + err.message);
+      if (btn) { btn.disabled = false; btn.textContent = "Rebuild Wiki"; }
+    }
+  };
+
+  window.copyWikiMarkdown = function (which) {
+    const src = which === "brief" ? wikiState.briefData : wikiState.digestData;
+    if (!src || !src.markdown) return;
+    navigator.clipboard.writeText(src.markdown).catch(() => {});
+  };
+
+  window.initAccountWiki = async function () {
+    if (wikiState.initialized && wikiState.wikiData) {
+      renderRoot();
+      return;
+    }
+    const root = document.getElementById("accountWikiRoot");
+    if (root) root.innerHTML = '<div class="card">Loading Aldervane Therapeutics Account Wiki...</div>';
+    try {
+      const demoParam = isForceDemo() ? "?force_demo=true" : "";
+      const [stRes, pgRes] = await Promise.all([
+        fetch(`/api/account-wiki/status${demoParam}`, { headers: wikiHeaders() }),
+        fetch(`/api/account-wiki/pages${demoParam}`, { headers: wikiHeaders() }),
+      ]);
+      wikiState.statusData = await stRes.json();
+      wikiState.wikiData = await pgRes.json();
+      wikiState.initialized = true;
+      renderRoot();
+    } catch (err) {
+      if (root) root.innerHTML = `<div class="card">Failed to load Account Wiki: ${esc(err.message)}</div>`;
+    }
+  };
+
+  if (window.location.hash === "#account-wiki") {
+    if (typeof window.switchTab === "function") window.switchTab("account-wiki");
+    window.initAccountWiki();
+  }
+})();
