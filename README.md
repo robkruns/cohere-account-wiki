@@ -12,11 +12,11 @@ cp .env.example .env
 make demo
 ```
 
-Open `http://127.0.0.1:8000` in your browser.
+Open `http://127.0.0.1:8001` in your browser (auto-opens on macOS/Linux).
 
 | Command | What it does |
 |---|---|
-| `make demo` | Creates `.venv` if needed, ingests `data/aldervane/`, builds all 7 cited wiki pages, and launches the UI on port 8000 |
+| `make demo` | Creates `.venv` if needed, ingests `data/aldervane/`, builds all 7 cited wiki pages, and launches the UI on port 8001 |
 | `make build-wiki` | Forces full re-ingestion + wiki rebuild (`python -m app.account_wiki.build --force`) |
 | `make mcp` | Starts the JSON-RPC 2.0 MCP stdio server (`python -m app.account_wiki.mcp_server`) |
 | `make test` | Runs the pytest verification suite |
