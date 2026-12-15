@@ -8,6 +8,7 @@ demo:
 	@echo "[Account Wiki] Ingesting synthetic Aldervane corpus and building 7 cited wiki pages..."
 	@.venv/bin/python -m app.account_wiki.build
 	@echo "[Account Wiki] Launching UI at http://127.0.0.1:$(PORT)"
+	@(sleep 1.5 && (command -v open >/dev/null && open "http://127.0.0.1:$(PORT)" || command -v xdg-open >/dev/null && xdg-open "http://127.0.0.1:$(PORT)" || true)) &
 	@.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port $(PORT)
 
 build-wiki:
