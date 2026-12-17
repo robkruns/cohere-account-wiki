@@ -1,0 +1,26 @@
+[
+  {
+    "id": "FDE-201",
+    "type": "Task",
+    "priority": "P2",
+    "status": "Done",
+    "theme": "Model Vault Provisioning",
+    "assignee": "Samir Patel",
+    "created": "2026-09-18",
+    "updated": "2026-09-22",
+    "summary": "Provision dedicated Model Vault tenant and Connected telemetry pipeline",
+    "description": "Deployed North 2.5 in us-east-1 Model Vault with Okta SSO and automatic usage/log sync."
+  },
+  {
+    "id": "ENG-5104",
+    "type": "Bug",
+    "priority": "P3",
+    "status": "In Progress",
+    "theme": "Confluence Connector Reliability",
+    "assignee": "Samir Patel",
+    "created": "2026-12-10",
+    "updated": "2026-12-13",
+    "summary": "Enable CONFLUENCE_OAUTH_SINGLEFLIGHT for Northgate burst webhooks (SUP-2018)",
+    "description": "Quarterly policy publish triggered >60 webhooks/min causing OAuth refresh 429s; rolling out single-flight mutex config."
+  }
+]

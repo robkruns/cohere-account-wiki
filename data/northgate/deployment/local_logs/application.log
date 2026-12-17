@@ -1,0 +1,3 @@
+2026-12-13T14:00:05Z INFO  [north-api] host=mv-northgate-01.cohere.vault version=2.5.0 tier=connected health=OK wau=265
+2026-12-13T15:10:22Z INFO  [telemetry-sync] host=mv-northgate-01.cohere.vault target=account-wiki categories=usage,logs,tickets status=synced
+2026-12-14T09:12:40Z WARN  [north-api] host=mv-northgate-01.cohere.vault user=kevin.cho@northgate-mutual.example msg="Confluence policy sync delayed 90s during Q4 policy publish (SUP-2018)"

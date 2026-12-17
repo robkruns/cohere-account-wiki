@@ -1,0 +1,2 @@
+2026-12-11T11:05:12Z INFO  [nfs-vault-connector] host=enclave-scif-01.halberd.local vault="/mnt/SCIF-BLDG-4/HDS-CLASSIFIED/specs" indexed_docs=12400 status=OK
+2026-12-11T14:40:02Z WARN  [nfs-vault-connector] host=enclave-scif-01.halberd.local msg="Ingested 128k-token spec PDF without section pre-splitting (North 2.3)"

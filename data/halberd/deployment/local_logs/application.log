@@ -1,0 +1,3 @@
+2026-12-11T13:18:04Z INFO  [north-api] host=enclave-scif-01.halberd.local version=2.3.0 tier=air_gapped outbound_network=DISABLED
+2026-12-11T14:42:19Z ERROR [north-api] host=enclave-scif-01.halberd.local user=sandra.kowalski@halberd-defense.example doc="PROJECT-VALKYRIE MIL-STD-810H Avionics Spec (128k tokens)" msg="Query failed with 503: local vLLM worker crashed with CUDA out of memory"
+2026-12-12T08:30:00Z INFO  [policy-gate] host=enclave-scif-01.halberd.local actor=david.marsh@halberd-defense.example msg="Drafted escalation ESC-HDS-001 for signed .bundle export (SCIF-BLDG-4)"

@@ -1,0 +1,9 @@
+{
+  "channel": "#northgate-mutual-account",
+  "messages": [
+    {"date": "2026-10-02", "author": "Samir Patel (FDE)", "text": "Northgate Mutual Model Vault tenant live on North 2.5! Connected-tier telemetry flowing into Account Wiki automatically."},
+    {"date": "2026-11-12", "author": "Hannah Lin (CSM)", "text": "Commercial Lending hit 102 WAU already. Miriam Osei says credit policy lookup time dropped from 22 min to 3.4 min."},
+    {"date": "2026-12-10", "author": "Kevin Cho (Northgate)", "text": "Seeing HTTP 429 from Atlassian OAuth during our quarterly Confluence policy publish batch. Filed SUP-2018."},
+    {"date": "2026-12-11", "author": "Ravi Patel (Support)", "text": "Picked up SUP-2018. Connected-tier logs show concurrent token refresh spikes; enabling CONFLUENCE_OAUTH_SINGLEFLIGHT=true in Model Vault config."}
+  ]
+}

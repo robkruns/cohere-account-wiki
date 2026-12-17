@@ -1,0 +1,14 @@
+[
+  {
+    "id": "FDE-301",
+    "type": "Task",
+    "priority": "P1",
+    "status": "Done",
+    "theme": "Air-Gapped Packaging",
+    "assignee": "Devon Park",
+    "created": "2026-09-10",
+    "updated": "2026-10-01",
+    "summary": "Deliver offline North 2.3 media + Ed25519 bundle verification setup",
+    "description": "Delivered air-gapped North 2.3 container bundle and versioned doc pack to Halberd ISSO."
+  }
+]

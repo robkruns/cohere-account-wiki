@@ -4,6 +4,10 @@
 
   let wikiState = {
     initialized: false,
+    customer: "aldervane",
+    customersData: null,
+    casesData: [],
+    bundleResult: null,
     activeView: "ask",
     activeSection: "overview",
     wikiData: null,
@@ -13,6 +17,19 @@
     digestData: null,
     citationRegistry: {},
   };
+
+  function tierBadgeClass(tier) {
+    if (tier === "connected") return "live";
+    if (tier === "sovereign") return "demo";
+    return "blue";
+  }
+
+  function tierLabel(tier) {
+    if (tier === "connected") return "Connected";
+    if (tier === "sovereign") return "Sovereign (Default)";
+    if (tier === "air_gapped") return "Air-Gapped";
+    return tier || "";
+  }
 
   function wikiHeaders() {
     const h = { "Content-Type": "application/json" };
@@ -98,7 +115,7 @@
     if (!cit) return;
     if (!cit.text && cit.chunk_id) {
       try {
-        const r = await fetch(`/api/account-wiki/chunk/${encodeURIComponent(cit.chunk_id)}`);
+        const r = await fetch(`/api/account-wiki/chunk/${encodeURIComponent(cit.chunk_id)}?customer=${encodeURIComponent(wikiState.customer)}`);
         if (r.ok) cit = Object.assign({}, cit, await r.json());
       } catch (_) {}
     }
@@ -384,7 +401,7 @@
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
           ${citations.map((c) => `
             <button type="button" class="aw-source-pill" onclick="window.openWikiCitation('${esc(prefix)}:${c.index}')">
-              <strong>[${c.index}]</strong> ${esc(c.title)} <span style="opacity:0.7;">· ${esc(c.date)}</span>
+              <strong>[${c.index}]</strong> ${esc(c.title)} <span style="opacity:0.75;">· ${esc(c.provenance || "cohere_internal")} · ${esc(c.date)}</span>
             </button>`).join("")}
         </div>
       </div>`;
@@ -588,11 +605,113 @@
     `;
   }
 
+  function renderTierComparisonView() {
+    const data = wikiState.customersData || { customers: [], hybrid_architecture_diagram: "" };
+    const cards = (data.customers || []).map((c) => `
+      <div class="card" style="margin-bottom:0; border-top:3px solid ${c.tier === "connected" ? "var(--accent)" : c.tier === "sovereign" ? "var(--amber)" : "var(--blue)"};">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <strong>${esc(c.account_name)}</strong>
+          <span class="badge ${tierBadgeClass(c.tier)}">${esc(tierLabel(c.tier))}</span>
+        </div>
+        <div class="muted" style="margin-bottom:8px;">North <code>${esc(c.north_version)}</code> · Model: <code>${esc(c.model_backend)}/${esc(c.model_id)}</code> · Agent Port: <code>:${c.agent_port}</code></div>
+        <div style="font-size:12.5px; margin-bottom:8px;"><strong>Visibility Badge:</strong> <span class="pill">${esc(c.visibility_badge)}</span></div>
+        <div style="font-size:12.5px; margin-bottom:6px;"><strong>Cohere Account Wiki Sees:</strong><ul style="margin:4px 0 0 18px;">${(c.cohere_sees || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div style="font-size:12.5px; margin-bottom:10px;"><strong>Stays Inside Customer Boundary:</strong><ul style="margin:4px 0 0 18px;">${(c.stays_local || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        <div class="row">
+          <button type="button" class="small secondary" onclick="window.selectCustomer('${esc(c.customer_id)}')">Inspect Wiki</button>
+          <a href="http://127.0.0.1:${c.agent_port}" target="_blank" rel="noopener" style="font-size:12px; color:var(--blue);">Open Embedded Agent (:${c.agent_port}) ↗</a>
+        </div>
+      </div>`).join("");
+
+    return `
+      <div class="card">
+        <h3 style="margin:0 0 4px;">Side-by-Side Sharing Tier Comparison</h3>
+        <p class="muted" style="margin:0 0 12px;">One embedded agent codebase across all three customers — only <code>deployments/&lt;customer&gt;/profile.yaml</code> changes.</p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px;">${cards}</div>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 4px;">Two-Boundary Hybrid Support Architecture</h3>
+        <p class="muted" style="margin:0 0 10px;">Customer Environment (Embedded Agent + Policy Gate) ↔ Cohere Environment (Account Wiki + Support Console + Bypass).</p>
+        <div class="mermaid">${esc(data.hybrid_architecture_diagram || "")}</div>
+      </div>`;
+  }
+
+  function renderSupportConsoleView() {
+    const cases = wikiState.casesData || [];
+    const rows = cases.map((c) => `
+      <div class="card" style="margin-bottom:10px; border-left:3px solid ${c.origin === "bypass" ? "var(--amber)" : c.origin === "bundle_import" ? "var(--blue)" : "var(--accent)"};">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <div>
+            <strong>${esc(c.case_id)}</strong> · ${esc(c.subject)}
+            <span class="badge ${tierBadgeClass(c.tier)}" style="margin-left:6px;">${esc(tierLabel(c.tier))}</span>
+            <span class="pill" style="margin-left:4px;">origin: ${esc(c.origin)}</span>
+            <span class="pill" style="margin-left:4px;">provenance: ${esc(c.provenance)}</span>
+          </div>
+          <span class="muted">${esc(c.severity)} · ${esc(c.status)} · ${esc(c.created_at)}</span>
+        </div>
+        <div style="font-size:13px; margin-bottom:6px;"><strong>Customer:</strong> ${esc(c.customer_name)} · <strong>Reporter:</strong> ${esc(c.reporter)}</div>
+        <div style="font-size:13px; margin-bottom:8px;">${esc(c.description)}</div>
+        ${c.visibility ? `<div class="muted" style="font-size:12px;">Account Wiki Visibility: <strong>${esc(c.visibility.visibility_badge)}</strong> · <button type="button" class="small secondary" onclick="window.selectCustomer('${esc(c.customer_id)}')">Open Customer Wiki</button></div>` : ""}
+      </div>`).join("") || '<div class="muted">No support cases yet.</div>';
+
+    return `
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0 0 2px;">Cohere Support Engineer Console</h3>
+            <div class="muted">Unified queue of direct Bypass cases, Sovereign customer-approved escalations, and Air-gapped imported bundles — paired with each customer's Account Wiki visibility.</div>
+          </div>
+          <button type="button" class="small secondary" onclick="window.refreshSupportCases()">Refresh Cases</button>
+        </div>
+        <div class="grid-2" style="margin-top:10px;">
+          <div>
+            <h4 style="margin-top:0;">Incoming Support Cases (${cases.length})</h4>
+            ${rows}
+          </div>
+          <div class="card" style="margin-bottom:0; background:var(--surface-2);">
+            <h4 style="margin-top:0;">Open Direct Bypass Case (Skip AI Agent)</h4>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <select id="scCustomer">
+                <option value="aldervane">Aldervane Therapeutics (Sovereign)</option>
+                <option value="northgate">Northgate Mutual (Connected)</option>
+                <option value="halberd">Halberd Defense Systems (Air-Gapped)</option>
+              </select>
+              <input id="scReporter" type="text" placeholder="Reporter name" value="Grace Okafor" />
+              <input id="scSubject" type="text" placeholder="Subject" value="Need human support on SharePoint P2 ETA" />
+              <textarea id="scDesc" rows="3" placeholder="Describe the issue..."></textarea>
+              <button type="button" class="primary" onclick="window.submitSupportConsoleCase()">Open Bypass Case</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderBundleImportView() {
+    const res = wikiState.bundleResult;
+    return `
+      <div class="card">
+        <h3 style="margin:0 0 4px;">Air-Gapped Signed Bundle Import (Ed25519 + SHA-256)</h3>
+        <p class="muted" style="margin:0 0 12px;">Air-gapped deployments like <strong>Halberd Defense Systems</strong> never connect to Cohere over the network. Admins export a cryptographically signed <code>.bundle</code> file and transfer it out-of-band for manual verification and ingestion.</p>
+        <div class="row" style="margin-bottom:12px;">
+          <input id="bundleFileInput" type="file" accept=".bundle,.json" />
+          <button type="button" class="primary" onclick="window.uploadSignedBundle()">Verify &amp; Import .bundle</button>
+          <button type="button" class="secondary" onclick="window.importHalberdSampleBundle(false)">Import Halberd Sample Signed Bundle</button>
+          <button type="button" onclick="window.importHalberdSampleBundle(true)">Test Tampered Bundle (Should Reject)</button>
+        </div>
+        ${res ? `<div class="card" style="background:var(--surface-2); border-left:3px solid ${res.ok ? "var(--accent)" : "var(--red)"};">
+          <strong>${res.ok ? "Signature Verified & Ingested" : "Verification Rejected"}</strong>
+          <pre class="aw-source-pre" style="margin-top:8px;">${esc(JSON.stringify(res.data, null, 2))}</pre>
+        </div>` : ""}
+      </div>`;
+  }
+
   function renderRoot() {
     const root = document.getElementById("accountWikiRoot");
     if (!root) return;
     const st = wikiState.statusData || {};
     const opp = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.opportunity) || {};
+    const vis = (wikiState.wikiData && wikiState.wikiData.visibility) || st.visibility || null;
+    const customers = (wikiState.customersData && wikiState.customersData.customers) || [];
 
     let bodyHtml = "";
     if (wikiState.activeView === "ask") bodyHtml = renderAskView();
@@ -600,18 +719,41 @@
     else if (wikiState.activeView === "brief") bodyHtml = renderBriefView();
     else if (wikiState.activeView === "digest") bodyHtml = renderDigestView();
     else if (wikiState.activeView === "loop") bodyHtml = renderLoopView();
+    else if (wikiState.activeView === "tiers") bodyHtml = renderTierComparisonView();
+    else if (wikiState.activeView === "console") bodyHtml = renderSupportConsoleView();
+    else if (wikiState.activeView === "bundle") bodyHtml = renderBundleImportView();
+
+    const custSwitcher = customers.map((c) => `
+      <button type="button" class="small ${c.customer_id === wikiState.customer ? "primary" : ""}" onclick="window.selectCustomer('${esc(c.customer_id)}')">
+        ${esc(c.account_name)} · ${esc(tierLabel(c.tier))}
+      </button>`).join("");
+
+    const latestWau = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.usage_series && wikiState.wikiData.structured.usage_series.length)
+      ? wikiState.wikiData.structured.usage_series[wikiState.wikiData.structured.usage_series.length - 1]
+      : null;
 
     root.innerHTML = `
+      <div class="card" style="padding:12px 16px; margin-bottom:12px;">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row">
+            <span class="muted" style="font-weight:700;">Customer:</span>
+            ${custSwitcher}
+          </div>
+          ${vis ? `<span class="badge ${tierBadgeClass(vis.tier)}">${esc(vis.visibility_badge)}</span>` : ""}
+        </div>
+      </div>
+
       <div class="card aw-hero">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <h2 style="margin:0; font-size:20px;">Aldervane Therapeutics — Account Wiki</h2>
-              <span class="badge badge-blue">North for Pharma · Private VPC</span>
-              <span class="badge badge-demo">100% Synthetic Data</span>
+              <h2 style="margin:0; font-size:20px;">${esc(opp.account_name || st.account_name || "Aldervane Therapeutics")} — Account Wiki</h2>
+              <span class="badge ${tierBadgeClass(st.tier || "sovereign")}">${esc(tierLabel(st.tier || "sovereign"))}</span>
+              <span class="badge blue">${esc(opp.product || "North")}</span>
+              ${vis ? `<a href="http://127.0.0.1:${vis.agent_port}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Embedded Agent (:${vis.agent_port}) ↗</a>` : ""}
             </div>
             <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">
-              DeepWiki for customer accounts · ${st.chunk_count || 0} indexed chunks in ${esc(st.vector_store || "Qdrant")} · Cohere Embed + Rerank + Command
+              ${st.chunk_count || 0} indexed chunks in ${esc(st.vector_store || "Qdrant")} · North <code>${esc(vis ? vis.north_version : "2.4")}</code> · Cohere Embed + Rerank + Command
             </div>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
@@ -619,10 +761,10 @@
           </div>
         </div>
         <div class="aw-kpi-row">
-          <div class="aw-kpi"><span class="aw-kpi-label">Contract ARR</span><strong>$2.4M</strong><small>3-yr · Renews ${esc(opp.renewal_date || "2029-09-30")}</small></div>
-          <div class="aw-kpi"><span class="aw-kpi-label">Deployment Day</span><strong>Day 75 / 90</strong><small>Gate: ${esc(opp.day_90_checkpoint_date || "2026-12-29")}</small></div>
-          <div class="aw-kpi"><span class="aw-kpi-label">Weekly Active Users</span><strong style="color:var(--amber);">210 / 300</strong><small>-90 vs Day-90 Target</small></div>
-          <div class="aw-kpi"><span class="aw-kpi-label">Renewal Risk</span><strong style="color:var(--coral);">Medium</strong><small>2 Open P2s (SUP-1041, SUP-1044)</small></div>
+          <div class="aw-kpi"><div class="lbl">Contract ARR</div><div class="val">$${((opp.arr_usd || 2400000) / 1e6).toFixed(2)}M</div><div class="muted">Renews ${esc(opp.renewal_date || "2029-09-30")}</div></div>
+          <div class="aw-kpi"><div class="lbl">Deployment Day</div><div class="val">Day ${esc(opp.current_day || 75)} / 90</div><div class="muted">Gate: ${esc(opp.day_90_checkpoint_date || "2026-12-29")}</div></div>
+          <div class="aw-kpi"><div class="lbl">Weekly Active Users</div><div class="val" style="color:${st.tier === "air_gapped" ? "var(--blue)" : "var(--amber)"};">${st.tier === "air_gapped" ? "No Telemetry" : (latestWau ? `${latestWau.total_wau} / ${latestWau.target_wau}` : "210 / 300")}</div><div class="muted">${st.tier === "air_gapped" ? "Air-gapped: zero egress" : "Tracked per sharing policy"}</div></div>
+          <div class="aw-kpi"><div class="lbl">Renewal Risk</div><div class="val" style="color:var(--red);">${esc(opp.renewal_risk || "Medium")}</div><div class="muted">${esc((vis && vis.external_items_ingested) ? `${vis.external_items_ingested} approved/imported item(s)` : "Tier-scoped visibility")}</div></div>
         </div>
       </div>
 
@@ -632,6 +774,9 @@
         <button type="button" class="${wikiState.activeView === "brief" ? "active" : ""}" onclick="window.switchWikiView('brief')">3. Deployment Brief</button>
         <button type="button" class="${wikiState.activeView === "digest" ? "active" : ""}" onclick="window.switchWikiView('digest')">4. Friction Digest</button>
         <button type="button" class="${wikiState.activeView === "loop" ? "active" : ""}" onclick="window.switchWikiView('loop')">5. Feedback Loop &amp; MCP</button>
+        <button type="button" class="${wikiState.activeView === "tiers" ? "active" : ""}" onclick="window.switchWikiView('tiers')">6. Tier Comparison</button>
+        <button type="button" class="${wikiState.activeView === "console" ? "active" : ""}" onclick="window.switchWikiView('console')">7. Support Console (${(wikiState.casesData || []).length})</button>
+        <button type="button" class="${wikiState.activeView === "bundle" ? "active" : ""}" onclick="window.switchWikiView('bundle')">8. Bundle Import</button>
       </div>
 
       ${bodyHtml}
@@ -664,7 +809,7 @@
       const res = await fetch("/api/account-wiki/ask", {
         method: "POST",
         headers: wikiHeaders(),
-        body: JSON.stringify({ question: q, force_demo: isForceDemo() }),
+        body: JSON.stringify({ question: q, customer: wikiState.customer, force_demo: isForceDemo() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Ask failed");
@@ -683,7 +828,7 @@
       const res = await fetch("/api/account-wiki/deployment-brief", {
         method: "POST",
         headers: wikiHeaders(),
-        body: JSON.stringify({ force_demo: isForceDemo() }),
+        body: JSON.stringify({ customer: wikiState.customer, force_demo: isForceDemo() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Brief generation failed");
@@ -702,7 +847,7 @@
       const res = await fetch("/api/account-wiki/friction-digest", {
         method: "POST",
         headers: wikiHeaders(),
-        body: JSON.stringify({ force_demo: isForceDemo() }),
+        body: JSON.stringify({ customer: wikiState.customer, force_demo: isForceDemo() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Friction digest failed");
@@ -721,7 +866,7 @@
       const res = await fetch("/api/account-wiki/rebuild", {
         method: "POST",
         headers: wikiHeaders(),
-        body: JSON.stringify({ force_demo: isForceDemo(), force_rebuild: true }),
+        body: JSON.stringify({ customer: wikiState.customer, force_demo: isForceDemo(), force_rebuild: true }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Rebuild failed");
@@ -740,21 +885,97 @@
     navigator.clipboard.writeText(src.markdown).catch(() => {});
   };
 
+  window.selectCustomer = async function (customerId) {
+    wikiState.customer = customerId;
+    wikiState.askHistory = [];
+    wikiState.briefData = null;
+    wikiState.digestData = null;
+    wikiState.initialized = false;
+    await window.initAccountWiki();
+  };
+
+  window.refreshSupportCases = async function () {
+    const r = await fetch("/api/account-wiki/cases", { headers: wikiHeaders() });
+    const d = await r.json();
+    wikiState.casesData = d.cases || [];
+    renderRoot();
+  };
+
+  window.submitSupportConsoleCase = async function () {
+    const customer_id = document.getElementById("scCustomer").value;
+    const reporter = document.getElementById("scReporter").value.trim() || "Customer User";
+    const subject = document.getElementById("scSubject").value.trim() || "Direct human support request";
+    const description = document.getElementById("scDesc").value.trim() || "Bypassed embedded agent.";
+    const r = await fetch("/api/account-wiki/cases", {
+      method: "POST",
+      headers: wikiHeaders(),
+      body: JSON.stringify({ customer_id, origin: "bypass", reporter, subject, description }),
+    });
+    if (!r.ok) { alert("Failed to open case"); return; }
+    await window.refreshSupportCases();
+  };
+
+  window.uploadSignedBundle = async function () {
+    const input = document.getElementById("bundleFileInput");
+    if (!input || !input.files || !input.files.length) {
+      alert("Select a .bundle file first or click 'Import Halberd Sample Signed Bundle'.");
+      return;
+    }
+    const fd = new FormData();
+    fd.append("file", input.files[0]);
+    const r = await fetch("/api/account-wiki/import-bundle", { method: "POST", body: fd });
+    const data = await r.json();
+    wikiState.bundleResult = { ok: r.ok, data };
+    if (r.ok) {
+      await window.refreshSupportCases();
+      const cRes = await fetch("/api/account-wiki/customers");
+      wikiState.customersData = await cRes.json();
+    }
+    renderRoot();
+  };
+
+  window.importHalberdSampleBundle = async function (tamper) {
+    const sRes = await fetch("/api/account-wiki/sample-bundle/halberd");
+    const sample = await sRes.json();
+    const bundleObj = sample.bundle;
+    if (tamper) {
+      bundleObj.payload.escalation.summary = "TAMPERED PAYLOAD AFTER SIGNING";
+    }
+    const r = await fetch("/api/account-wiki/import-bundle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bundleObj),
+    });
+    const data = await r.json();
+    wikiState.bundleResult = { ok: r.ok, data };
+    if (r.ok) {
+      await window.refreshSupportCases();
+      const cRes = await fetch("/api/account-wiki/customers");
+      wikiState.customersData = await cRes.json();
+    }
+    renderRoot();
+  };
+
   window.initAccountWiki = async function () {
     if (wikiState.initialized && wikiState.wikiData) {
       renderRoot();
       return;
     }
     const root = document.getElementById("accountWikiRoot");
-    if (root) root.innerHTML = '<div class="card">Loading Aldervane Therapeutics Account Wiki...</div>';
+    if (root) root.innerHTML = `<div class="card">Loading ${esc(wikiState.customer)} Account Wiki...</div>`;
     try {
-      const demoParam = isForceDemo() ? "?force_demo=true" : "";
-      const [stRes, pgRes] = await Promise.all([
-        fetch(`/api/account-wiki/status${demoParam}`, { headers: wikiHeaders() }),
-        fetch(`/api/account-wiki/pages${demoParam}`, { headers: wikiHeaders() }),
+      const qs = `?customer=${encodeURIComponent(wikiState.customer)}${isForceDemo() ? "&force_demo=true" : ""}`;
+      const [stRes, pgRes, custRes, caseRes] = await Promise.all([
+        fetch(`/api/account-wiki/status${qs}`, { headers: wikiHeaders() }),
+        fetch(`/api/account-wiki/pages${qs}`, { headers: wikiHeaders() }),
+        fetch("/api/account-wiki/customers", { headers: wikiHeaders() }),
+        fetch("/api/account-wiki/cases", { headers: wikiHeaders() }),
       ]);
       wikiState.statusData = await stRes.json();
       wikiState.wikiData = await pgRes.json();
+      wikiState.customersData = await custRes.json();
+      const casesJson = await caseRes.json();
+      wikiState.casesData = casesJson.cases || [];
       wikiState.initialized = true;
       renderRoot();
     } catch (err) {

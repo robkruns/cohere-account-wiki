@@ -1,0 +1,3 @@
+2026-12-10T16:04:11Z INFO  [confluence-connector] host=mv-northgate-conn-01.cohere.vault space="Compliance-Policies" webhook_rate_per_min=68
+2026-12-10T16:04:14Z ERROR [confluence-connector] host=mv-northgate-conn-01.cohere.vault status=429 endpoint="https://auth.atlassian.example/oauth/token" msg="Concurrent OAuth token refresh burst triggered HTTP 429 (SUP-2018); CONFLUENCE_OAUTH_SINGLEFLIGHT is currently false"
+2026-12-13T16:05:00Z INFO  [confluence-connector] host=mv-northgate-conn-01.cohere.vault msg="Recommended fix from North 2.5 docs: set CONFLUENCE_OAUTH_SINGLEFLIGHT=true and CONFLUENCE_WEBHOOK_BATCH_MS=2000"

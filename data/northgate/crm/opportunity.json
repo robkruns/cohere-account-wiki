@@ -1,0 +1,106 @@
+{
+  "opportunity_id": "OPP-2026-0915",
+  "account_name": "Northgate Mutual",
+  "industry": "Regional Banking & Wealth Management",
+  "employee_count": 2800,
+  "headquarters": "Minneapolis, MN (US) with Midwest Branch & Commercial Lending Offices",
+  "product": "North for Financial Services (Hosted Model Vault)",
+  "deployment_model": "Cohere Hosted Model Vault (us-east-1 dedicated tenant, Connected tier)",
+  "contract_term_years": 2,
+  "arr_usd": 1450000,
+  "tcv_usd": 2900000,
+  "signed_date": "2026-09-15",
+  "go_live_date": "2026-09-22",
+  "day_90_checkpoint_date": "2026-12-21",
+  "renewal_date": "2028-09-15",
+  "current_day": 83,
+  "as_of_date": "2026-12-14",
+  "health_score": "Green",
+  "renewal_risk": "Low",
+  "renewal_risk_summary": "Healthy adoption at 265/280 WAU (95% of Day-90 target) on Cohere Hosted Model Vault. One open P3 ticket (SUP-2018) for Confluence webhook OAuth 429 spikes during quarterly policy updates; fix config ready.",
+  "models_licensed": [
+    "command-a-03-2025",
+    "embed-v5.0-fast",
+    "rerank-v5.0-fast"
+  ],
+  "connectors_in_scope": [
+    "Confluence Cloud (Policy & Compliance Wiki)",
+    "SharePoint Online (Commercial Underwriting)",
+    "Slack Enterprise Grid"
+  ],
+  "use_cases": [
+    {
+      "id": "UC-1",
+      "name": "Commercial Credit Policy & Underwriting Q&A",
+      "department": "Commercial Lending",
+      "target_users": 120,
+      "current_wau": 116
+    },
+    {
+      "id": "UC-2",
+      "name": "Regulatory & Branch Compliance Assistant",
+      "department": "Risk & Compliance",
+      "target_users": 90,
+      "current_wau": 84
+    },
+    {
+      "id": "UC-3",
+      "name": "Wealth Advisor Client Prep Briefs",
+      "department": "Private Wealth",
+      "target_users": 70,
+      "current_wau": 65
+    }
+  ],
+  "success_criteria": [
+    {
+      "id": "SC-1",
+      "criterion": "Reach 280 weekly active users (WAU) by Day 90 (2026-12-21)",
+      "status": "On Track",
+      "current_evidence": "265 WAU on Day 83 (95% of target) with steady +14 WAU weekly growth."
+    },
+    {
+      "id": "SC-2",
+      "criterion": "Cut commercial credit policy lookup time from 22 min to under 5 min",
+      "status": "On Track",
+      "current_evidence": "Measured at 3.4 min average across 1,420 underwriting queries in November."
+    },
+    {
+      "id": "SC-3",
+      "criterion": "Zero customer PII retained outside Model Vault tenant boundary",
+      "status": "On Track",
+      "current_evidence": "Verified via Model Vault SOC2 isolation controls and automated redaction policy."
+    }
+  ],
+  "stakeholders": {
+    "customer": [
+      {
+        "name": "Rachel Alvarez",
+        "title": "SVP, Digital Banking & AI",
+        "role": "Executive Sponsor",
+        "location": "Minneapolis, MN",
+        "sentiment": "Very positive; already discussing Q1 expansion to 500 branch relationship managers"
+      },
+      {
+        "name": "Kevin Cho",
+        "title": "Director, Platform Engineering",
+        "role": "Model Vault & Connector Owner",
+        "location": "Minneapolis, MN",
+        "sentiment": "Happy with Connected tier telemetry and fast Support response; tracking SUP-2018"
+      },
+      {
+        "name": "Miriam Osei",
+        "title": "VP, Commercial Credit Risk",
+        "role": "Underwriting Champion",
+        "location": "Chicago, IL",
+        "sentiment": "High confidence in inline citations for credit policy exceptions"
+      }
+    ],
+    "cohere": [
+      { "name": "Jordan Blake", "role": "Enterprise Account Executive (AE)" },
+      { "name": "Nadia Haddad", "role": "Solutions Architect (SA)" },
+      { "name": "Samir Patel", "role": "Forward Deployed Engineer (FDE)" },
+      { "name": "Hannah Lin", "role": "Enterprise Customer Success Manager (CSM)" },
+      { "name": "Ravi Patel", "role": "Senior Support Engineer" }
+    ]
+  }
+}

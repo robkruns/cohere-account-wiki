@@ -1,0 +1,84 @@
+{
+  "opportunity_id": "OPP-2026-0774",
+  "account_name": "Halberd Defense Systems",
+  "industry": "Aerospace & Defense Contractor",
+  "employee_count": 6200,
+  "headquarters": "Reston, VA (US) with Classified Engineering Facilities in Huntsville, AL",
+  "product": "North Air-Gapped Enclave Edition (North 2.3)",
+  "deployment_model": "On-Premises Air-Gapped SCIF Enclave (Zero Outbound Network)",
+  "contract_term_years": 3,
+  "arr_usd": 3100000,
+  "tcv_usd": 9300000,
+  "signed_date": "2026-08-15",
+  "go_live_date": "2026-10-01",
+  "day_90_checkpoint_date": "2026-12-30",
+  "renewal_date": "2029-08-15",
+  "current_day": 74,
+  "as_of_date": "2026-12-14",
+  "health_score": "Green",
+  "renewal_risk": "Low",
+  "renewal_risk_summary": "Strictly air-gapped deployment with zero outbound telemetry. Commercial relationship is strong ($3.1M ARR); Cohere visibility is limited to presales/commercial records plus manually imported Ed25519-signed support bundles.",
+  "models_licensed": [
+    "CohereLabs/c4ai-command-r7b-12-2024 (local demo) / CohereLabs/North-Mini-Code-1.0 (self-hosted)",
+    "embed-v5.0-fast (air-gapped container)",
+    "rerank-v5.0-fast (air-gapped container)"
+  ],
+  "connectors_in_scope": [
+    "Local Enclave Document Vault (Air-Gapped NFS/S3)",
+    "Internal GitLab CE (On-Prem)"
+  ],
+  "use_cases": [
+    {
+      "id": "UC-1",
+      "name": "Systems Engineering & MIL-STD Spec Q&A",
+      "department": "Avionics & Radar Engineering",
+      "target_users": 200,
+      "current_wau": 0
+    },
+    {
+      "id": "UC-2",
+      "name": "Proposal & RFP Compliance Matrix Assistant",
+      "department": "Capture & Proposals",
+      "target_users": 100,
+      "current_wau": 0
+    }
+  ],
+  "success_criteria": [
+    {
+      "id": "SC-1",
+      "criterion": "100% air-gapped operation with zero outbound network calls verified by ISSO",
+      "status": "On Track",
+      "current_evidence": "Fail-closed network guard verified during SCIF accreditation on 2026-10-01."
+    },
+    {
+      "id": "SC-2",
+      "criterion": "Signed offline support bundle workflow approved for ISSO escalation review",
+      "status": "On Track",
+      "current_evidence": "Ed25519 signed .bundle export validated; first escalation bundle ready for manual import."
+    }
+  ],
+  "stakeholders": {
+    "customer": [
+      {
+        "name": "Col. (Ret.) David Marsh",
+        "title": "Information System Security Officer (ISSO)",
+        "role": "Security & Export Approver",
+        "location": "Reston, VA",
+        "sentiment": "Confident in zero-egress architecture; reviews all .bundle exports personally"
+      },
+      {
+        "name": "Sandra Kowalski",
+        "title": "VP, Systems Engineering",
+        "role": "Executive Sponsor",
+        "location": "Huntsville, AL",
+        "sentiment": "Pleased with offline retrieval quality; wants GPU OOM fix for 128k spec PDFs"
+      }
+    ],
+    "cohere": [
+      { "name": "Marcus Vance", "role": "Enterprise Account Executive (AE)" },
+      { "name": "Elena Rostova", "role": "Principal Solutions Architect (SA)" },
+      { "name": "Devon Park", "role": "Forward Deployed Engineer Lead (FDE Lead)" },
+      { "name": "Ravi Patel", "role": "Senior Support Engineer" }
+    ]
+  }
+}

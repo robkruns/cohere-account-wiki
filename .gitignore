@@ -4,4 +4,6 @@ __pycache__/
 .env
 .pytest_cache/
 .account_wiki_data/
+.embedded_agent_state/
+*.pem
 .DS_Store
