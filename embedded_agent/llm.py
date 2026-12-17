@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 from typing import Any, Dict, List
+from urllib.parse import urlparse
 
 import httpx
 
@@ -21,8 +22,8 @@ from embedded_agent.retrieval import LocalEvidence
 
 
 def _is_loopback(url: str) -> bool:
-    low = (url or "").lower()
-    return low.startswith("http://127.0.0.1") or low.startswith("http://localhost")
+    parsed = urlparse(url or "")
+    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost", "::1")
 
 
 class PluggableModelBackend:
@@ -166,43 +167,42 @@ class PluggableModelBackend:
                 f"Sources:\n{context_block}\n\nQuestion: {question}"
             )
             try:
-                if provider == "ollama":
-                    r = httpx.post(
-                        f"{base_url.rstrip('/')}/api/chat",
-                        json={
-                            "model": os.environ.get("LOCAL_OLLAMA_MODEL", model_id),
-                            "messages": [{"role": "user", "content": prompt}],
-                            "stream": False,
-                        },
-                        timeout=15.0,
-                    )
-                    if r.status_code == 200:
-                        content = (r.json().get("message") or {}).get("content", "").strip()
-                        if content:
-                            return {
-                                "answer": content,
-                                "backend_used": f"ollama:{model_id}",
-                                "needs_escalation": any("ERROR" in e.text for e in evidence if e.source_kind == "local_log"),
-                            }
-                else:
-                    r = httpx.post(
-                        f"{base_url.rstrip('/')}/chat/completions",
-                        json={
-                            "model": os.environ.get("LOCAL_VLLM_MODEL", model_id),
-                            "messages": [{"role": "user", "content": prompt}],
-                            "temperature": 0.15,
-                        },
-                        timeout=15.0,
-                    )
-                    if r.status_code == 200:
-                        choices = r.json().get("choices") or []
-                        content = ((choices[0].get("message") or {}).get("content", "") if choices else "").strip()
-                        if content:
-                            return {
-                                "answer": content,
-                                "backend_used": f"vllm:{model_id}",
-                                "needs_escalation": any("ERROR" in e.text for e in evidence if e.source_kind == "local_log"),
-                            }
+                with httpx.Client(trust_env=False, timeout=15.0) as local_client:
+                    if provider == "ollama":
+                        r = local_client.post(
+                            f"{base_url.rstrip('/')}/api/chat",
+                            json={
+                                "model": os.environ.get("LOCAL_OLLAMA_MODEL", model_id),
+                                "messages": [{"role": "user", "content": prompt}],
+                                "stream": False,
+                            },
+                        )
+                        if r.status_code == 200:
+                            content = (r.json().get("message") or {}).get("content", "").strip()
+                            if content:
+                                return {
+                                    "answer": content,
+                                    "backend_used": f"ollama:{model_id}",
+                                    "needs_escalation": any("ERROR" in e.text for e in evidence if e.source_kind == "local_log"),
+                                }
+                    else:
+                        r = local_client.post(
+                            f"{base_url.rstrip('/')}/chat/completions",
+                            json={
+                                "model": os.environ.get("LOCAL_VLLM_MODEL", model_id),
+                                "messages": [{"role": "user", "content": prompt}],
+                                "temperature": 0.15,
+                            },
+                        )
+                        if r.status_code == 200:
+                            choices = r.json().get("choices") or []
+                            content = ((choices[0].get("message") or {}).get("content", "") if choices else "").strip()
+                            if content:
+                                return {
+                                    "answer": content,
+                                    "backend_used": f"vllm:{model_id}",
+                                    "needs_escalation": any("ERROR" in e.text for e in evidence if e.source_kind == "local_log"),
+                                }
             except Exception:
                 pass
 
