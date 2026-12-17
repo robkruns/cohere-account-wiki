@@ -6,11 +6,13 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
     ports:
       - "8001:8001"
+    environment:
+      COHERE_READONLY_PUBLIC_KEYS: "1"
     env_file:
       - .env
     volumes:
       - ./app:/app/app
-      - shared-keys:/app/.account_wiki_data/keys
+      - public-keys:/app/.account_wiki_data/public_keys:ro
 
   agent-aldervane:
     build:
@@ -23,7 +25,7 @@ services:
     ports:
       - "8101:8101"
     volumes:
-      - shared-keys:/app/.account_wiki_data/keys
+      - public-keys:/app/.account_wiki_data/public_keys
 
   agent-northgate:
     build:
@@ -38,7 +40,7 @@ services:
     env_file:
       - .env
     volumes:
-      - shared-keys:/app/.account_wiki_data/keys
+      - public-keys:/app/.account_wiki_data/public_keys
 
   agent-halberd:
     build:
@@ -50,9 +52,9 @@ services:
     ports:
       - "8103:8103"
     volumes:
-      - shared-keys:/app/.account_wiki_data/keys
-    # In production, run air-gapped containers with `network_mode: "none"` (no host egress)
-    # and distribute public.pem out-of-band to Cohere Support.
+      - public-keys:/app/.account_wiki_data/public_keys
+    # Private signing key stays strictly inside agent-halberd; only public.pem is published
+    # to the shared public-keys volume (read-only on account-wiki).
 
 volumes:
-  shared-keys:
+  public-keys:

@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from embedded_agent.config import DeploymentProfile, REPO_ROOT
 
 DEFAULT_KEYS_ROOT = REPO_ROOT / ".account_wiki_data" / "keys"
+DEFAULT_PUBLIC_KEYS_ROOT = REPO_ROOT / ".account_wiki_data" / "public_keys"
 DEFAULT_EXPORTS_ROOT = REPO_ROOT / ".account_wiki_data" / "exports"
 _SAFE_CUSTOMER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
@@ -39,6 +40,7 @@ def _safe_customer_key_dir(customer_id: str, keys_root: Path) -> Path:
 def ensure_customer_keypair(
     customer_id: str,
     keys_root: Path = DEFAULT_KEYS_ROOT,
+    public_keys_root: Path | None = None,
 ) -> Tuple[Path, Path]:
     """Ensure a runtime Ed25519 keypair exists for customer_id (never committed to git)."""
     cdir = _safe_customer_key_dir(customer_id, keys_root)
@@ -59,12 +61,25 @@ def ensure_customer_keypair(
         finally:
             os.close(fd)
         os.chmod(priv_path, 0o600)
-        pub_path.write_bytes(
-            pub.public_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PublicFormat.SubjectPublicKeyInfo,
-            )
+        pub_bytes = pub.public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
         )
+        pub_path.write_bytes(pub_bytes)
+    else:
+        pub_bytes = pub_path.read_bytes()
+
+    # Publish ONLY public.pem (never private.pem) to the shared public-keys directory
+    pub_root = public_keys_root if public_keys_root is not None else (
+        DEFAULT_PUBLIC_KEYS_ROOT if keys_root.resolve() == DEFAULT_KEYS_ROOT.resolve() else None
+    )
+    if pub_root is not None:
+        pdir = _safe_customer_key_dir(customer_id, pub_root)
+        pdir.mkdir(parents=True, exist_ok=True)
+        shared_pub = pdir / "public.pem"
+        if not shared_pub.exists() or shared_pub.read_bytes() != pub_bytes:
+            shared_pub.write_bytes(pub_bytes)
+
     return priv_path, pub_path
 
 
@@ -109,6 +124,7 @@ def create_signed_bundle(
 def verify_signed_bundle(
     bundle_data: Dict[str, Any] | bytes | str,
     keys_root: Path = DEFAULT_KEYS_ROOT,
+    public_keys_root: Path | None = None,
 ) -> Tuple[bool, Dict[str, Any], str]:
     """Verify Ed25519 signature and SHA-256 digest of a .bundle before Cohere ingestion."""
     try:
@@ -129,12 +145,22 @@ def verify_signed_bundle(
         return False, {}, "Bundle payload missing customer_id."
 
     customer_id = str(payload["customer_id"])
+    pub_root = public_keys_root if public_keys_root is not None else (
+        DEFAULT_PUBLIC_KEYS_ROOT if keys_root.resolve() == DEFAULT_KEYS_ROOT.resolve() else None
+    )
+    pub_path: Path | None = None
     try:
-        cdir = _safe_customer_key_dir(customer_id, keys_root)
+        if pub_root is not None:
+            cand = _safe_customer_key_dir(customer_id, pub_root) / "public.pem"
+            if cand.exists():
+                pub_path = cand
+        if pub_path is None:
+            cand = _safe_customer_key_dir(customer_id, keys_root) / "public.pem"
+            if cand.exists():
+                pub_path = cand
     except ValueError as exc:
         return False, {}, str(exc)
-    pub_path = cdir / "public.pem"
-    if not pub_path.exists():
+    if pub_path is None:
         return False, {}, f"No registered public key for customer '{customer_id}'."
 
     raw = _canonical_bytes(payload)

@@ -71,7 +71,9 @@ def build_account_wiki_router(
         rags[cid] = rg
         builders[cid] = bd
 
-    if "halberd" in profiles:
+    import os
+
+    if "halberd" in profiles and os.environ.get("COHERE_READONLY_PUBLIC_KEYS") != "1":
         ensure_halberd_sample_bundle(profiles["halberd"])
 
     case_store = SupportCaseStore()
