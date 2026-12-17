@@ -246,7 +246,17 @@ def build_account_wiki_router(
         prof = profiles.get("halberd")
         if not prof:
             raise HTTPException(status_code=404, detail="Halberd profile not found.")
-        path = ensure_halberd_sample_bundle(prof)
+        if os.environ.get("COHERE_READONLY_PUBLIC_KEYS") == "1":
+            from embedded_agent.policy.bundle import DEFAULT_EXPORTS_ROOT
+
+            path = DEFAULT_EXPORTS_ROOT / "halberd-escalation-2026-12-12.bundle"
+            if not path.exists():
+                raise HTTPException(
+                    status_code=404,
+                    detail="Halberd sample bundle not yet exported by agent-halberd.",
+                )
+        else:
+            path = ensure_halberd_sample_bundle(prof)
         return {
             "filename": path.name,
             "bundle": json.loads(path.read_text(encoding="utf-8")),

@@ -13,6 +13,7 @@ services:
     volumes:
       - ./app:/app/app
       - public-keys:/app/.account_wiki_data/public_keys:ro
+      - halberd-exports:/app/.account_wiki_data/exports:ro
 
   agent-aldervane:
     build:
@@ -52,9 +53,13 @@ services:
     ports:
       - "8103:8103"
     volumes:
+      - halberd-private-keys:/app/.account_wiki_data/keys
       - public-keys:/app/.account_wiki_data/public_keys
-    # Private signing key stays strictly inside agent-halberd; only public.pem is published
-    # to the shared public-keys volume (read-only on account-wiki).
+      - halberd-exports:/app/.account_wiki_data/exports
+    # halberd-private-keys is mounted ONLY on agent-halberd so container recreation preserves
+    # its signing key while private.pem never leaves agent-halberd.
 
 volumes:
   public-keys:
+  halberd-private-keys:
+  halberd-exports:
