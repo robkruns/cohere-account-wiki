@@ -337,14 +337,18 @@ def load_and_chunk_corpus(
                     )
                 )
 
-    # 9. Deployment Local Logs — ONLY auto-ingested for Connected tier!
+    # 9. Deployment Local Logs — ONLY auto-ingested for Connected tier (with profile redaction applied)!
     # Sovereign and Air-gapped local_logs NEVER cross into Cohere's Account Wiki automatically.
     logs_dir = data_dir / "deployment" / "local_logs"
     if logs_dir.exists() and tier == "connected":
+        from embedded_agent.policy.redactor import PolicyRedactor
+
+        redactor = PolicyRedactor(profile.redaction_rules) if profile else None
         for log_path in sorted(logs_dir.glob("*.log")):
             rel = log_path.relative_to(REPO_ROOT).as_posix()
             raw = log_path.read_text(encoding="utf-8").strip()
             if raw:
+                cleaned = redactor.redact_text(raw).redacted_text if redactor else raw
                 chunks.append(
                     SourceChunk(
                         chunk_id=f"log-{log_path.stem}",
@@ -356,7 +360,7 @@ def load_and_chunk_corpus(
                         customer_id=customer_id,
                         tier=tier,
                         provenance="auto_telemetry",
-                        text=raw[:2400],
+                        text=cleaned[:2400],
                     )
                 )
 
