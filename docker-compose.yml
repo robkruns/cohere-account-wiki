@@ -56,10 +56,12 @@ services:
       - halberd-private-keys:/app/.account_wiki_data/keys
       - public-keys:/app/.account_wiki_data/public_keys
       - halberd-sample-bundle:/app/.account_wiki_data/sample_bundles
-    # halberd-private-keys stays exclusive to agent-halberd, and live admin exports in
-    # /app/.account_wiki_data/exports stay inside agent-halberd until manually transferred.
+      - halberd-exports:/app/.account_wiki_data/exports
+    # halberd-private-keys and halberd-exports are mounted ONLY on agent-halberd so keys and
+    # untransferred exports persist across container recreation without crossing to account-wiki.
 
 volumes:
   public-keys:
   halberd-private-keys:
   halberd-sample-bundle:
+  halberd-exports:
