@@ -59,31 +59,31 @@ WIKI_SECTIONS: List[Dict[str, str]] = [
 ]
 
 MERMAID_PIPELINE_DIAGRAM = """flowchart LR
-    subgraph Sources["Synthetic Account Corpus (data/aldervane/)"]
-        S1["CRM + Presales"]
-        S2["Slack (3 channels)"]
-        S3["Jira (25) & Support (15)"]
-        S4["Calls (3) & Usage CSV"]
-        S5["FDE Custom Repo"]
+    subgraph Sources["Tier-Allowed Account Corpus"]
+        S1["CRM & Presales"]
+        S2["Slack & Calls"]
+        S3["Jira & Support Tickets"]
+        S4["Usage & Logs (Policy-Gated)"]
+        S5["FDE Skills & Approved Bundles"]
     end
 
-    Sources --> Ingest["1. Ingest & Chunk\\n(source_type, file, date, author)"]
+    Sources --> Ingest["1. Ingest & Chunk\\n(tier, provenance, file, date)"]
     Ingest --> Embed["2. Cohere Embed\\n(embed-v5.0-fast)"]
-    Embed --> Store[("3. Local Qdrant\\nVector Store")]
-    Query["User / Agent Question"] --> EmbedQ["Cohere Embed\\n(search_query)"]
+    Embed --> Store[("3. Per-Customer Qdrant\\nVector Collections")]
+    Query["Human / Agent Query"] --> EmbedQ["Cohere Embed\\n(search_query)"]
     EmbedQ --> Store
     Store --> Rerank["4. Cohere Rerank\\n(rerank-v5.0-fast)"]
     Rerank --> Gen["5. Cohere Command\\n(command-a-03-2025 + Citations)"]
     Gen --> Wiki["Wiki Builder\\n(7 Cited Pages)"]
-    Gen --> UI["Web UI\\n(Ask, Brief, Digest)"]
+    Gen --> UI["Web UI & Console\\n(Ask, Brief, Digest, Cases)"]
     Gen --> MCP["MCP Server\\n(Devin / Claude / North)"]"""
 
 MERMAID_DEPLOYMENT_DIAGRAM = """flowchart TB
     subgraph EU["Customer Private AWS VPC — eu-central-1 (Frankfurt) · Strict EU Residency Boundary"]
         direction TB
-        EU_N["North 2 EU Plane\\nCommand A · Embed v5 · Rerank v5"]
+        EU_N["North 2.4 EU Plane\\nCommand A · Embed v5 · Rerank v5"]
         EU_V[("EU Vector Index\\nZero Cross-Region Egress")]
-        EU_SP["EU SharePoint eTMF\\n(48k docs · SUP-1041 P2)"]
+        EU_SP["EU SharePoint eTMF\\n(48k clinical docs)"]
         EU_FDE["Custom FDE Skills\\nPubMed (FDE-112) · Protocol Chunker (FDE-116)"]
         EU_SP --> EU_N
         EU_FDE --> EU_N
@@ -92,7 +92,7 @@ MERMAID_DEPLOYMENT_DIAGRAM = """flowchart TB
 
     subgraph US["Customer Private AWS VPC — us-east-1 (Virginia) · Isolated US Plane"]
         direction TB
-        US_N["North 2 US Plane\\nCommand A · Embed v5 · Rerank v5"]
+        US_N["North 2.4 US Plane\\nCommand A · Embed v5 · Rerank v5"]
         US_CONN["US SharePoint (14.2k) · Slack · Jira"]
         US_CONN --> US_N
     end
@@ -100,6 +100,73 @@ MERMAID_DEPLOYMENT_DIAGRAM = """flowchart TB
     SSO["Okta / EU Entra ID\\nSAML SSO + Pre-Retrieval ACLs"] --> EU_N
     SSO --> US_N
     PubMed["NCBI PubMed API\\n(Read-only TLS allowlist)"] -.-> EU_FDE"""
+
+MERMAID_DEPLOYMENT_DIAGRAMS: Dict[str, Dict[str, str]] = {
+    "aldervane": {
+        "title": "Aldervane Therapeutics — Dual-Region Private AWS VPC Product Architecture",
+        "subtitle": "How Aldervane deploys Cohere North 2.4 across isolated eu-central-1 (Frankfurt) and us-east-1 (Virginia) VPCs with EU residency controls and custom pharma skills.",
+        "diagram": MERMAID_DEPLOYMENT_DIAGRAM,
+    },
+    "northgate": {
+        "title": "Northgate Mutual — Cohere Hosted Model Vault Product Architecture",
+        "subtitle": "How Northgate Mutual deploys North for Financial Services (North 2.5) in a dedicated us-east-1 Hosted Model Vault tenant connected to Confluence, SharePoint, and Slack.",
+        "diagram": """flowchart TB
+    subgraph VAULT["Cohere Hosted Model Vault — us-east-1 Dedicated Tenant"]
+        direction TB
+        NG_N["North 2.5 Workspace Plane\\nCommand A · Embed v5 · Rerank v5"]
+        NG_V[("Dedicated Tenant Vector Index\\nEncrypted at Rest & In Transit")]
+        NG_N <--> NG_V
+    end
+
+    subgraph SOURCES["Northgate Enterprise Knowledge Sources"]
+        direction LR
+        CONF["Confluence Cloud\\n(Policy & Compliance Wiki)"]
+        SP["SharePoint Online\\n(Commercial Underwriting)"]
+        SLK["Slack Enterprise Grid\\n(Lending & Wealth Channels)"]
+    end
+
+    subgraph USERS["Business Teams (280 Target WAU)"]
+        direction LR
+        U1["Commercial Lending\\n(Credit Policy Q&A)"]
+        U2["Risk & Compliance\\n(Regulatory Assistant)"]
+        U3["Private Wealth\\n(Client Prep Briefs)"]
+    end
+
+    SSO["Enterprise SSO & RBAC\\n(Pre-Retrieval Document ACLs)"] --> NG_N
+    CONF --> NG_N
+    SP --> NG_N
+    SLK --> NG_N
+    USERS --> NG_N""",
+    },
+    "halberd": {
+        "title": "Halberd Defense Systems — Air-Gapped On-Premises SCIF Product Architecture",
+        "subtitle": "How Halberd Defense deploys North 2.3 inside a zero-egress on-premises SCIF enclave running local GPU inference and air-gapped document connectors.",
+        "diagram": """flowchart TB
+    subgraph SCIF["Air-Gapped On-Premises SCIF Enclave · Zero Outbound Network"]
+        direction TB
+        HDS_N["North 2.3 Enclave Plane\\nSelf-Hosted vLLM (2x A100 80GB)"]
+        HDS_M["Local Cohere Models\\nCommand R7B / North-Mini-Code\\nEmbed v5 · Rerank v5 Containers"]
+        HDS_V[("Local Enclave Vector Store\\nAir-Gapped Storage")]
+        NFS["Local Document Vault\\n(Air-Gapped NFS / S3 · MIL-STD Specs)"]
+        GIT["Internal GitLab CE\\n(On-Prem Engineering Repos)"]
+        PKI["Local CAC / PKI Identity\\n(Zero External IdP Calls)"]
+
+        HDS_N <--> HDS_M
+        HDS_N <--> HDS_V
+        NFS --> HDS_N
+        GIT --> HDS_N
+        PKI --> HDS_N
+    end
+
+    subgraph TEAMS["Cleared Engineering & Capture Teams"]
+        direction LR
+        T1["Avionics & Radar Engineering\\n(MIL-STD Spec Q&A)"]
+        T2["Capture & Proposals\\n(RFP Compliance Matrix)"]
+    end
+
+    TEAMS --> HDS_N""",
+    },
+}
 
 
 class AccountWikiBuilder:
@@ -164,7 +231,9 @@ class AccountWikiBuilder:
             "ingested_external_items": self.store.load_ingested_items(),
             "diagrams": {
                 "pipeline": MERMAID_PIPELINE_DIAGRAM,
-                "deployment": MERMAID_DEPLOYMENT_DIAGRAM,
+                "deployment": MERMAID_DEPLOYMENT_DIAGRAMS.get(self.store.customer_id, MERMAID_DEPLOYMENT_DIAGRAMS["aldervane"])["diagram"],
+                "deployment_title": MERMAID_DEPLOYMENT_DIAGRAMS.get(self.store.customer_id, MERMAID_DEPLOYMENT_DIAGRAMS["aldervane"])["title"],
+                "deployment_subtitle": MERMAID_DEPLOYMENT_DIAGRAMS.get(self.store.customer_id, MERMAID_DEPLOYMENT_DIAGRAMS["aldervane"])["subtitle"],
                 "hybrid_architecture": MERMAID_HYBRID_ARCHITECTURE_DIAGRAM,
             },
         }
@@ -342,6 +411,7 @@ class AccountWikiBuilder:
             try:
                 cached = json.loads(cache_file.read_text(encoding="utf-8"))
                 if cached.get("corpus_hash") == stats["corpus_hash"] and cached.get("mode") == desired_mode:
+                    cached["structured"] = self.get_structured_data()
                     return cached
             except Exception:
                 pass

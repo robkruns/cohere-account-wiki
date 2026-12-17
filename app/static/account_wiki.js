@@ -10,6 +10,7 @@
     bundleResult: null,
     activeView: "ask",
     activeSection: "overview",
+    archSimMode: "generic",
     wikiData: null,
     statusData: null,
     askHistory: [],
@@ -305,12 +306,20 @@
     }
 
     if (sectionId === "deployment") {
-      const diagram = (structured.diagrams || {}).deployment || "";
+      const diagrams = structured.diagrams || {};
+      const diagram = diagrams.deployment || "";
+      const title = diagrams.deployment_title || `${opp.account_name || "Customer"} — Product Deployment Architecture`;
+      const subtitle = diagrams.deployment_subtitle || "Customer-specific Cohere North deployment topology, models, enterprise connectors, and security boundaries.";
       return `
         <div class="card" style="margin-top:14px;">
-          <h4 style="margin:0 0 8px;">Aldervane Dual-Region Private VPC Architecture</h4>
-          <p class="subtitle" style="margin:0 0 10px;">Strict EU residency boundary in <code>eu-central-1</code> (Frankfurt) verified by FDE-108 egress audit.</p>
-          <div class="mermaid">${esc(diagram)}</div>
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <div>
+              <h4 style="margin:0 0 4px;">${esc(title)}</h4>
+              <p class="subtitle" style="margin:0;">${esc(subtitle)}</p>
+            </div>
+            <span class="badge blue">Customer Product Architecture</span>
+          </div>
+          <div class="mermaid" style="margin-top:10px;">${esc(diagram)}</div>
         </div>`;
     }
 
@@ -617,84 +626,313 @@
     `;
   }
 
+  function renderGenericPlatformArchitectureSvg(simMode) {
+    const isAll = simMode === "generic";
+    const opConn = isAll || simMode === "connected" ? 1 : 0.22;
+    const opSov = isAll || simMode === "sovereign" ? 1 : 0.22;
+    const opAir = isAll || simMode === "air_gapped" ? 1 : 0.22;
+    const wConn = simMode === "connected" ? 3.2 : 2.1;
+    const wSov = simMode === "sovereign" ? 3.2 : 2.1;
+    const wAir = simMode === "air_gapped" ? 3.2 : 2.1;
+
+    return `
+      <svg viewBox="0 0 1120 530" style="width:100%; height:auto; display:block; background:#0b1016; border:1px solid var(--border); border-radius:12px;">
+        <defs>
+          <marker id="archArrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#39d399"/>
+          </marker>
+          <marker id="archArrowAmber" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#f5b951"/>
+          </marker>
+          <marker id="archArrowBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#58a6ff"/>
+          </marker>
+          <marker id="archArrowRed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#f87171"/>
+          </marker>
+          <marker id="archArrowMuted" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 z" fill="#7d8fa4"/>
+          </marker>
+        </defs>
+
+        <!-- LEFT BOUNDARY: CUSTOMER ENVIRONMENT -->
+        <rect x="18" y="18" width="430" height="494" rx="14" fill="rgba(88,166,255,0.04)" stroke="#304156" stroke-width="1.8" stroke-dasharray="6 4"/>
+        <text x="36" y="44" fill="#58a6ff" font-size="12.5" font-weight="800" letter-spacing="0.6">CUSTOMER ENVIRONMENT BOUNDARY</text>
+        <text x="36" y="61" fill="#93a4b8" font-size="10.5">Hosted Model Vault · Private VPC · On-Prem Air-Gapped Enclave</text>
+
+        <!-- Product User -->
+        <rect x="36" y="78" width="166" height="58" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
+        <text x="119" y="102" text-anchor="middle" fill="#e8eef5" font-size="12.5" font-weight="700">Product User</text>
+        <text x="119" y="120" text-anchor="middle" fill="#93a4b8" font-size="10.5">In-Product North Workspace</text>
+
+        <!-- Local Assets -->
+        <rect x="220" y="78" width="210" height="58" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
+        <text x="325" y="101" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Versioned Doc Pack + Logs</text>
+        <text x="325" y="119" text-anchor="middle" fill="#93a4b8" font-size="10">docpacks/north-2.x.tar · local_logs/</text>
+
+        <!-- Embedded Support Agent (Single Codebase) -->
+        <rect x="36" y="164" width="394" height="74" rx="11" fill="rgba(57,211,153,0.10)" stroke="#39d399" stroke-width="2"/>
+        <text x="233" y="189" text-anchor="middle" fill="#39d399" font-size="13.5" font-weight="800">EMBEDDED SUPPORT AGENT (1 Codebase · Config-Driven)</text>
+        <text x="233" y="208" text-anchor="middle" fill="#e8eef5" font-size="11">Local RAG Retrieval · Version Drift Detection · Inline Log &amp; Doc Citations</text>
+        <text x="233" y="225" text-anchor="middle" fill="#93a4b8" font-size="10">Model Backend: Cohere API (Connected) or Local Ollama / vLLM / Zero-Network RAG</text>
+
+        <!-- Arrows into Embedded Agent -->
+        <line x1="119" y1="136" x2="119" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+        <line x1="325" y1="136" x2="325" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+
+        <!-- Policy Gate & Redactor -->
+        <rect x="36" y="264" width="394" height="62" rx="10" fill="#171e26" stroke="#f5b951" stroke-width="1.8"/>
+        <text x="233" y="288" text-anchor="middle" fill="#f5b951" font-size="12.5" font-weight="800">POLICY GATE &amp; REDACTOR (profile.yaml)</text>
+        <text x="233" y="307" text-anchor="middle" fill="#e8eef5" font-size="10.8">Allowed/Blocked Categories · PII / Email / Host / IP / Token / Doc Redaction · Fail-Closed Air-Gap Guard</text>
+        <line x1="233" y1="238" x2="233" y2="260" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+
+        <!-- Approval Queue + Audit Log -->
+        <rect x="36" y="352" width="190" height="68" rx="9" fill="#171e26" stroke="#f5b951" stroke-width="1.5" opacity="${opSov}"/>
+        <text x="131" y="376" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Admin Approval Queue</text>
+        <text x="131" y="393" text-anchor="middle" fill="#93a4b8" font-size="10">Preview · Edit · Approve/Reject</text>
+        <text x="131" y="408" text-anchor="middle" fill="#f5b951" font-size="10">Append-Only SHA-256 Audit Log</text>
+
+        <!-- Offline Signed Bundle -->
+        <rect x="240" y="352" width="190" height="68" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.5" opacity="${opAir}"/>
+        <text x="335" y="376" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Offline Signed .bundle</text>
+        <text x="335" y="393" text-anchor="middle" fill="#93a4b8" font-size="10">Ed25519 Private Key (0600)</text>
+        <text x="335" y="408" text-anchor="middle" fill="#58a6ff" font-size="10">Zero Outbound Network Calls</text>
+
+        <line x1="150" y1="326" x2="136" y2="348" stroke="#f5b951" stroke-width="1.5" opacity="${opSov}" marker-end="url(#archArrowAmber)"/>
+        <line x1="316" y1="326" x2="330" y2="348" stroke="#58a6ff" stroke-width="1.5" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+
+        <!-- Human Bypass Control -->
+        <rect x="36" y="444" width="394" height="50" rx="9" fill="rgba(248,113,113,0.10)" stroke="#f87171" stroke-width="1.6"/>
+        <text x="233" y="466" text-anchor="middle" fill="#f87171" font-size="12" font-weight="800">HUMAN BYPASS PATH (Available in Every Tier)</text>
+        <text x="233" y="483" text-anchor="middle" fill="#e8eef5" font-size="10.5">Any user can skip the AI agent and open a standard human support case directly</text>
+
+        <!-- CENTER TRUST BOUNDARY DIVIDER -->
+        <line x1="560" y1="24" x2="560" y2="508" stroke="#2c3847" stroke-width="1.5" stroke-dasharray="4 6"/>
+        <rect x="498" y="20" width="124" height="22" rx="11" fill="#171e26" stroke="#2c3847"/>
+        <text x="560" y="35" text-anchor="middle" fill="#93a4b8" font-size="10" font-weight="700">SHARING POLICY</text>
+
+        <!-- RIGHT BOUNDARY: COHERE CLOUD -->
+        <rect x="672" y="18" width="430" height="494" rx="14" fill="rgba(57,211,153,0.04)" stroke="#2c4a3e" stroke-width="1.8" stroke-dasharray="6 4"/>
+        <text x="690" y="44" fill="#39d399" font-size="12.5" font-weight="800" letter-spacing="0.6">COHERE CLOUD BOUNDARY</text>
+        <text x="690" y="61" fill="#93a4b8" font-size="10.5">Account Wiki · Provenance-Aware RAG · Support &amp; Product Loop</text>
+
+        <!-- Internal Cohere Account Sources -->
+        <rect x="690" y="78" width="394" height="58" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
+        <text x="887" y="101" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Cohere Internal Account Corpus</text>
+        <text x="887" y="119" text-anchor="middle" fill="#93a4b8" font-size="10">CRM · Presales · Slack · Jira · Calls · FDE Skills (cohere_internal provenance)</text>
+
+        <!-- Account Wiki Core Hub -->
+        <rect x="690" y="164" width="394" height="96" rx="12" fill="rgba(57,211,153,0.13)" stroke="#39d399" stroke-width="2.4"/>
+        <text x="887" y="191" text-anchor="middle" fill="#39d399" font-size="14.5" font-weight="800">COHERE ACCOUNT WIKI</text>
+        <text x="887" y="211" text-anchor="middle" fill="#e8eef5" font-size="11.5">Cohere Embed v5 · Per-Customer Qdrant · Rerank v5 · Command A</text>
+        <text x="887" y="230" text-anchor="middle" fill="#93a4b8" font-size="10.5">Tier- &amp; Provenance-Tagged Chunks · Inline Citations · 7 Cited Wiki Pages</text>
+        <text x="887" y="247" text-anchor="middle" fill="#39d399" font-size="10">Provenance: cohere_internal | auto_telemetry | customer_approved | air_gapped_bundle</text>
+        <line x1="887" y1="136" x2="887" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+
+        <!-- Bundle Verifier -->
+        <rect x="690" y="286" width="190" height="68" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}"/>
+        <text x="785" y="310" text-anchor="middle" fill="#58a6ff" font-size="11.8" font-weight="800">Bundle Verifier</text>
+        <text x="785" y="327" text-anchor="middle" fill="#e8eef5" font-size="10">Ed25519 + SHA-256 Check</text>
+        <text x="785" y="342" text-anchor="middle" fill="#93a4b8" font-size="9.5">Read-Only public.pem · Rejects Tamper</text>
+        <line x1="785" y1="286" x2="785" y2="264" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+
+        <!-- Support Engineer Console -->
+        <rect x="894" y="286" width="190" height="68" rx="9" fill="#171e26" stroke="#f87171" stroke-width="1.6"/>
+        <text x="989" y="310" text-anchor="middle" fill="#e8eef5" font-size="11.8" font-weight="800">Support Console</text>
+        <text x="989" y="327" text-anchor="middle" fill="#93a4b8" font-size="10">Cases + Approved Context</text>
+        <text x="989" y="342" text-anchor="middle" fill="#f87171" font-size="9.5">Bypass · Escalation · Bundle Cases</text>
+        <line x1="989" y1="286" x2="989" y2="264" stroke="#39d399" stroke-width="1.6" marker-end="url(#archArrowGreen)"/>
+
+        <!-- Operating Loop Outputs -->
+        <rect x="690" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.4"/>
+        <text x="752" y="410" text-anchor="middle" fill="#58a6ff" font-size="11.2" font-weight="800">Deployment</text>
+        <text x="752" y="425" text-anchor="middle" fill="#58a6ff" font-size="11.2" font-weight="800">Briefs</text>
+        <text x="752" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">Presales → FDE</text>
+        <text x="752" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">Zero-loss handoff</text>
+        <text x="752" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">Cited promises</text>
+
+        <rect x="825" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#39d399" stroke-width="1.4"/>
+        <text x="887" y="410" text-anchor="middle" fill="#39d399" font-size="11.2" font-weight="800">Friction</text>
+        <text x="887" y="425" text-anchor="middle" fill="#39d399" font-size="11.2" font-weight="800">Digest</text>
+        <text x="887" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">ARR-ranked themes</text>
+        <text x="887" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">Support → Product</text>
+        <text x="887" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">Roadmap signal</text>
+
+        <rect x="960" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#b392f0" stroke-width="1.4"/>
+        <text x="1022" y="410" text-anchor="middle" fill="#b392f0" font-size="11.2" font-weight="800">MCP Server</text>
+        <text x="1022" y="425" text-anchor="middle" fill="#b392f0" font-size="11.2" font-weight="800">&amp; Ask API</text>
+        <text x="1022" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">Devin · Claude</text>
+        <text x="1022" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">North Agents</text>
+        <text x="1022" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">4 stdio tools</text>
+
+        <line x1="752" y1="354" x2="752" y2="380" stroke="#58a6ff" stroke-width="1.3" opacity="0.6" marker-end="url(#archArrowBlue)"/>
+        <line x1="887" y1="260" x2="887" y2="380" stroke="#39d399" stroke-width="1.5" marker-end="url(#archArrowGreen)"/>
+        <line x1="1022" y1="354" x2="1022" y2="380" stroke="#b392f0" stroke-width="1.3" opacity="0.7" marker-end="url(#archArrowMuted)"/>
+
+        <!-- 4 CROSS-BOUNDARY FLOWS -->
+        <!-- 1. Connected Auto-Sync -->
+        <g opacity="${opConn}">
+          <path d="M 430 280 C 520 280, 560 194, 686 194" fill="none" stroke="#39d399" stroke-width="${wConn}" marker-end="url(#archArrowGreen)"/>
+          <rect x="468" y="180" width="184" height="32" rx="7" fill="#0f1419" stroke="#39d399" stroke-width="1.2"/>
+          <text x="560" y="194" text-anchor="middle" fill="#39d399" font-size="10.2" font-weight="800">1. CONNECTED TIER</text>
+          <text x="560" y="207" text-anchor="middle" fill="#e8eef5" font-size="9.2">Auto usage, redacted logs &amp; tickets</text>
+        </g>
+
+        <!-- 2. Sovereign Approved Escalation -->
+        <g opacity="${opSov}">
+          <path d="M 226 386 C 455 386, 515 228, 686 228" fill="none" stroke="#f5b951" stroke-width="${wSov}" marker-end="url(#archArrowAmber)"/>
+          <rect x="468" y="246" width="184" height="32" rx="7" fill="#0f1419" stroke="#f5b951" stroke-width="1.2"/>
+          <text x="560" y="260" text-anchor="middle" fill="#f5b951" font-size="10.2" font-weight="800">2. SOVEREIGN TIER</text>
+          <text x="560" y="273" text-anchor="middle" fill="#e8eef5" font-size="9.2">Admin-approved redacted summaries</text>
+        </g>
+
+        <!-- 3. Air-Gapped Manual Signed Bundle -->
+        <g opacity="${opAir}">
+          <path d="M 430 386 C 520 386, 560 320, 686 320" fill="none" stroke="#58a6ff" stroke-width="${wAir}" stroke-dasharray="7 4" marker-end="url(#archArrowBlue)"/>
+          <rect x="468" y="314" width="184" height="32" rx="7" fill="#0f1419" stroke="#58a6ff" stroke-width="1.2"/>
+          <text x="560" y="328" text-anchor="middle" fill="#58a6ff" font-size="10.2" font-weight="800">3. AIR-GAPPED TIER</text>
+          <text x="560" y="341" text-anchor="middle" fill="#e8eef5" font-size="9.2">Manual offline Ed25519 .bundle</text>
+        </g>
+
+        <!-- 4. Human Bypass -->
+        <g>
+          <path d="M 430 469 C 560 469, 600 368, 989 356" fill="none" stroke="#f87171" stroke-width="2.2" marker-end="url(#archArrowRed)"/>
+          <rect x="468" y="438" width="184" height="32" rx="7" fill="#0f1419" stroke="#f87171" stroke-width="1.2"/>
+          <text x="560" y="452" text-anchor="middle" fill="#f87171" font-size="10.2" font-weight="800">4. HUMAN BYPASS</text>
+          <text x="560" y="465" text-anchor="middle" fill="#e8eef5" font-size="9.2">Skip AI → Direct Support Case</text>
+        </g>
+      </svg>
+    `;
+  }
+
   function renderArchitectureView() {
-    const hybridDiagram =
-      (wikiState.customersData && wikiState.customersData.hybrid_architecture_diagram) ||
-      (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams && wikiState.wikiData.structured.diagrams.hybrid_architecture) ||
-      "";
     const pipelineDiagram =
       (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams && wikiState.wikiData.structured.diagrams.pipeline) ||
       "";
     const customers = (wikiState.customersData && wikiState.customersData.customers) || [];
+    const simMode = wikiState.archSimMode || "generic";
+    const activeCust = customers.find((c) => c.customer_id === wikiState.customer) || customers[0];
+
+    const simMeta = {
+      generic: {
+        title: "Generic Platform View (All Tiers Active)",
+        badge: "blue",
+        summary: "Showing the complete reference architecture for Cohere Product & Engineering: one config-driven Embedded Support Agent inside the customer boundary connected by policy to Cohere's provenance-aware Account Wiki.",
+        sampleCustomer: null,
+      },
+      connected: {
+        title: "Simulated Flow: Connected Tier (e.g. Northgate Mutual)",
+        badge: "live",
+        summary: "Embedded Agent calls Cohere API (Command A) over Hosted Model Vault. Policy Gate redacts emails/tokens, then auto-syncs usage metrics, diagnostic logs, and support tickets into Account Wiki (auto_telemetry provenance).",
+        sampleCustomer: customers.find((c) => c.tier === "connected"),
+      },
+      sovereign: {
+        title: "Simulated Flow: Sovereign Tier (e.g. Aldervane Therapeutics)",
+        badge: "demo",
+        summary: "Embedded Agent runs inside the customer's private VPC using local models (Ollama/vLLM) + versioned doc pack. Nothing leaves the VPC until a customer admin reviews the redacted draft in the Approval Queue and clicks Approve & Send (customer_approved provenance + SHA-256 audit log).",
+        sampleCustomer: customers.find((c) => c.tier === "sovereign"),
+      },
+      air_gapped: {
+        title: "Simulated Flow: Air-Gapped Tier (e.g. Halberd Defense)",
+        badge: "blue",
+        summary: "Embedded Agent runs in a zero-egress enclave (fail-closed network guard blocks all outbound calls with HTTP 403). ISSO exports an Ed25519 + SHA-256 signed .bundle offline; Cohere Support imports and cryptographically verifies it against public.pem (air_gapped_bundle provenance).",
+        sampleCustomer: customers.find((c) => c.tier === "air_gapped"),
+      },
+    }[simMode] || {};
 
     const flowCards = [
       {
-        title: "Connected Tier Flow (Northgate Mutual)",
+        title: "1. Connected Tier (Automatic Sync)",
         badge: "live",
-        badgeText: "Auto Sync · :8102",
+        badgeText: "Hosted Vault / Cloud",
         steps: [
-          "Product user asks the Embedded Agent (`:8102`) — runs Cohere API (`command-a-03-2025`) or local RAG over North `2.5` doc pack + local logs.",
-          "Policy Gate (`PolicyRedactor`) strips emails, tokens, and secrets before telemetry or drafts leave the Hosted Model Vault.",
-          "Usage metrics, redacted diagnostic logs, and support tickets automatically sync into Cohere's Account Wiki (`auto_telemetry` provenance).",
+          "Product user queries the Embedded Agent using Cohere API (`command-a-03-2025`) grounded in the deployment's versioned doc pack + local logs.",
+          "Policy Gate (`PolicyRedactor`) strips emails, tokens, and secrets before telemetry or drafts cross the boundary.",
+          "Usage trends, redacted logs, and tickets auto-sync into Cohere's Account Wiki with `auto_telemetry` provenance.",
         ],
       },
       {
-        title: "Sovereign Tier Flow (Aldervane Therapeutics)",
+        title: "2. Sovereign Tier (Admin Approval Queue)",
         badge: "demo",
-        badgeText: "Approval Queue · :8101",
+        badgeText: "Private VPC / On-Prem",
         steps: [
-          "Product user asks the Embedded Agent (`:8101`) inside `eu-central-1` VPC — local Ollama/vLLM (`command-r7b`) or deterministic RAG over North `2.4` doc pack + local logs.",
-          "Draft Escalation runs `PolicyRedactor` (names, emails, hostnames, IPs, clinical docs, custom terms) and stages the bundle in the Admin Approval Queue.",
-          "Customer Admin previews/edits and clicks Approve & Send — writes a SHA-256 JSONL audit entry and delivers only approved context (`customer_approved` provenance).",
+          "Embedded Agent answers locally using Ollama/vLLM (or zero-network RAG) over local logs and the installed North version doc pack.",
+          "Draft Escalation redacts names, emails, hostnames, IPs, tokens, and document snippets before staging in the Admin Approval Queue.",
+          "Customer Admin previews/edits and approves — writes an append-only SHA-256 audit entry and pushes only approved context (`customer_approved`).",
         ],
       },
       {
-        title: "Air-Gapped Tier Flow (Halberd Defense)",
+        title: "3. Air-Gapped Tier (Signed Offline Bundles)",
         badge: "blue",
-        badgeText: "Zero Egress · :8103",
+        badgeText: "Zero-Egress Enclave",
         steps: [
-          "Embedded Agent (`:8103`) runs inside the SCIF enclave with North `2.3` doc pack + local vLLM/RAG; `assert_network_allowed` fails closed (`AirGapViolationError` / HTTP 403) on any outbound call.",
-          "ISSO reviews the redacted escalation in the Approval Queue and exports an offline Ed25519 + SHA-256 signed `.bundle` file.",
-          "Bundle is transferred out-of-band and uploaded on the Bundle Import tab — Account Wiki verifies the Ed25519 signature against `public.pem` and rejects any 1-byte tamper (`air_gapped_bundle` provenance).",
+          "Embedded Agent runs completely offline; `assert_network_allowed` fails closed (`AirGapViolationError` / HTTP 403) on any network call.",
+          "ISSO exports a redacted, Ed25519 + SHA-256 signed `.bundle` file using an enclave-only `0600` private key.",
+          "Out-of-band transfer to Cohere Cloud — Bundle Import verifies the Ed25519 signature against read-only `public.pem` and rejects any 1-byte tamper (`air_gapped_bundle`).",
         ],
       },
       {
-        title: "Human Bypass Flow (Any Tier)",
+        title: "4. Human Bypass (Any Tier)",
         badge: "warn",
-        badgeText: "Direct to Human",
+        badgeText: "No AI Gating",
         steps: [
-          "From any Embedded Agent (`:8101`, `:8102`, `:8103`) or the Support Console tab, any user can click **Bypass** to skip the AI agent completely.",
-          "Opens a standard Support Case (`origin: bypass`, `provenance: human_bypass`) routed directly to a Cohere Support Engineer.",
-          "Support Console displays the case alongside the customer's tier-allowed Account Wiki context, provenance badges, and approved/imported diagnostics.",
+          "Any user in any deployment tier can click **Bypass** to skip the embedded AI agent completely.",
+          "Creates a standard support case (`origin: bypass`, `provenance: human_bypass`) routed directly to Cohere Support Engineering.",
+          "Support Console surfaces the case alongside the account's tier-allowed Account Wiki pages and approved diagnostics.",
         ],
       },
     ];
 
     const stackRows = [
-      ["API & Multi-Service Runtime", "FastAPI, Uvicorn, Pydantic, HTTPX", "app/main.py, embedded_agent/server.py", "Serves Account Wiki (:8001) and one config-driven Embedded Agent codebase across :8101, :8102, :8103."],
+      ["API & Multi-Service Runtime", "FastAPI, Uvicorn, Pydantic, HTTPX", "app/main.py, embedded_agent/server.py", "Serves Account Wiki (:8001) and one config-driven Embedded Agent codebase across customer deployments."],
       ["Vector Search & Retrieval", "Qdrant (in-memory/local), NumPy", "app/account_wiki/ingest.py, rag.py, embedded_agent/retrieval.py", "Per-customer Qdrant collections tagged with tier & provenance; local docpack + log-line retrieval inside customer boundary."],
       ["Cloud & Local Models", "Cohere SDK (Command A, Embed v5, Rerank v5), Ollama, vLLM", "app/cohere_service.py, embedded_agent/llm.py", "Cohere API for Connected tier; local open-weight models (command-r7b, North-Mini-Code-1.0, qwen2.5:3b) + zero-network RAG fallback."],
       ["Policy Gate & Redaction", "Regex + term redactor, category allow/block lists, RLock queue", "embedded_agent/policy/redactor.py, queue.py, network_guard.py", "Redacts PII/hostnames/IPs/tokens/docs before queueing; enforces allowed/blocked categories; fail-closed air-gap network guard."],
-      ["Cryptography & Audit", "Ed25519 (cryptography), SHA-256 JSONL audit log", "embedded_agent/policy/bundle.py, audit.py", "Signs offline .bundle exports with 0600 private keys isolated per agent; verifies against read-only public_keys; append-only audit trail."],
-      ["Versioned Doc Packs", "Tar archives (north-2.3 / 2.4 / 2.5.tar) + drift detector", "embedded_agent/docpack.py, docpacks/", "Matches embedded answers to installed North version and surfaces version drift notices against North 2.5."],
+      ["Cryptography & Audit", "Ed25519 (cryptography), SHA-256 JSONL audit log", "embedded_agent/policy/bundle.py, audit.py", "Signs offline .bundle exports with 0600 private keys isolated per enclave; verifies against read-only public_keys; append-only audit trail."],
+      ["Versioned Doc Packs", "Tar archives (docpacks/north-2.x.tar) + drift detector", "embedded_agent/docpack.py, docpacks/", "Matches embedded answers to installed North version and surfaces version drift notices against latest release."],
       ["Agent Protocol (MCP)", "JSON-RPC stdio MCP server", "app/account_wiki/mcp_server.py", "Exposes ask_account, get_wiki_page, get_deployment_brief, and get_friction_digest to Devin, Claude, or North agents."],
-      ["Orchestration & Containers", "Makefile, Python launcher, Docker Compose", "Makefile, scripts/run_demo.py, docker-compose.yml", "Single-command make demo startup; isolated Compose volumes (public-keys :ro, halberd-private-keys, halberd-exports, halberd-sample-bundle)."],
+      ["Orchestration & Containers", "Makefile, Python launcher, Docker Compose", "Makefile, scripts/run_demo.py, docker-compose.yml", "Single-command make demo startup; isolated Compose volumes (public-keys :ro, private-keys & exports isolated per agent)."],
     ];
 
     return `
       <div class="card">
-        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+        <div class="row" style="justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
           <div>
-            <h3 style="margin:0 0 2px;">Hybrid Support &amp; Account Wiki Architecture</h3>
-            <p class="muted" style="margin:0;">Two trust boundaries: one config-driven Embedded Support Agent inside the customer environment, and a tier-aware Cohere Account Wiki &amp; Support Console in Cohere Cloud.</p>
+            <div class="row" style="gap:8px; margin-bottom:4px;">
+              <h3 style="margin:0;">Generic Platform Architecture — Account Wiki + Hybrid Support</h3>
+              <span class="badge blue">For Cohere Product &amp; Engineering</span>
+            </div>
+            <p class="muted" style="margin:0;">System-level blueprint of how Cohere builds and operates the Account Wiki + Embedded Support Agent across all sharing tiers. Toggle a tier below to simulate how a customer flows through this architecture.</p>
           </div>
-          <span class="badge blue">4 Services · 3 Sharing Tiers · 1 Agent Codebase</span>
+          <button type="button" class="secondary small" onclick="window.openCustomerProductArchitecture()">
+            View ${esc(activeCust ? activeCust.account_name : "Customer")} Product Architecture →
+          </button>
         </div>
-        <div class="mermaid">${esc(hybridDiagram)}</div>
+
+        <div class="row" style="margin-bottom:12px; gap:8px;">
+          <span class="muted" style="font-weight:700; font-size:12px;">Simulate Flow:</span>
+          <button type="button" class="small ${simMode === "generic" ? "primary" : ""}" onclick="window.setArchSimMode('generic')">Generic System (All Tiers)</button>
+          <button type="button" class="small ${simMode === "connected" ? "primary" : ""}" onclick="window.setArchSimMode('connected')">Connected (Northgate)</button>
+          <button type="button" class="small ${simMode === "sovereign" ? "primary" : ""}" onclick="window.setArchSimMode('sovereign')">Sovereign (Aldervane)</button>
+          <button type="button" class="small ${simMode === "air_gapped" ? "primary" : ""}" onclick="window.setArchSimMode('air_gapped')">Air-Gapped (Halberd)</button>
+        </div>
+
+        ${renderGenericPlatformArchitectureSvg(simMode)}
+
+        <div style="margin-top:12px; padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+          <div class="row" style="justify-content:space-between; margin-bottom:4px;">
+            <strong style="font-size:13.5px;">${esc(simMeta.title)}</strong>
+            <div class="row" style="gap:8px;">
+              <span class="badge ${simMeta.badge}">${esc(simMode === "generic" ? "Reference Blueprint" : tierLabel(simMode))}</span>
+              ${simMeta.sampleCustomer ? `<a href="http://127.0.0.1:${simMeta.sampleCustomer.agent_port}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Simulated Agent (:${simMeta.sampleCustomer.agent_port}) ↗</a>` : ""}
+            </div>
+          </div>
+          <p class="muted" style="margin:0; font-size:12.5px;">${esc(simMeta.summary)}</p>
+        </div>
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 10px;">Data &amp; Escalation Flows by Tier</h3>
+        <h3 style="margin:0 0 10px;">Generic Sharing &amp; Escalation Flows</h3>
         <div class="grid-2">
           ${flowCards.map((fc) => `
             <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
@@ -720,7 +958,7 @@
         <div style="overflow-x:auto;">
           <table>
             <thead>
-              <tr><th>Layer</th><th>Technologies</th><th>Key Files</th><th>Role in Architecture</th></tr>
+              <tr><th>Layer</th><th>Technologies</th><th>Key Files</th><th>Role in Platform</th></tr>
             </thead>
             <tbody>
               ${stackRows.map(([layer, tech, files, role]) => `
@@ -732,27 +970,6 @@
                 </tr>`).join("")}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 10px;">Live Service Topology &amp; Endpoints</h3>
-        <div class="grid-2">
-          <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
-            <div class="row" style="justify-content:space-between;">
-              <strong>Cohere Account Wiki &amp; Support Console</strong>
-              <span class="badge live">:8001</span>
-            </div>
-            <div class="muted" style="margin-top:4px;"><code>app.main:app</code> · Per-customer Qdrant, Bundle Import verifier, Support Console, MCP server</div>
-          </div>
-          ${customers.map((c) => `
-            <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
-              <div class="row" style="justify-content:space-between;">
-                <strong>${esc(c.account_name)} Agent</strong>
-                <a href="http://127.0.0.1:${c.agent_port}" target="_blank" rel="noopener" class="badge ${tierBadgeClass(c.tier)}" style="text-decoration:none;">:${c.agent_port} · ${esc(tierLabel(c.tier))} ↗</a>
-              </div>
-              <div class="muted" style="margin-top:4px;">Profile: <code>deployments/${esc(c.customer_id)}/profile.yaml</code> · North <code>${esc(c.north_version)}</code> · Model: <code>${esc(c.model_backend)}:${esc(c.model_id)}</code></div>
-            </div>`).join("")}
         </div>
       </div>
     `;
@@ -950,6 +1167,17 @@
 
   window.selectWikiSection = function (sectionId) {
     wikiState.activeSection = sectionId;
+    renderRoot();
+  };
+
+  window.setArchSimMode = function (mode) {
+    wikiState.archSimMode = mode || "generic";
+    renderRoot();
+  };
+
+  window.openCustomerProductArchitecture = function () {
+    wikiState.activeView = "wiki";
+    wikiState.activeSection = "deployment";
     renderRoot();
   };
 
