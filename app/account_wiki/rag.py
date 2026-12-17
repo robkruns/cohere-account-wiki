@@ -7,16 +7,31 @@ import time
 from typing import Any, Dict, List, Optional
 
 from app.account_wiki.ingest import AccountWikiStore
+from app.account_wiki.tiers import build_visibility_summary
 from app.cohere_service import CohereService
 
 DEFAULT_RERANK_MODEL = "rerank-v5.0-fast"
 DEFAULT_CHAT_MODEL = "command-a-03-2025"
 
-PRELOADED_QUESTIONS: List[str] = [
-    "What did we promise Aldervane on EU data residency?",
-    "Why is adoption behind target?",
-    "What custom work has the FDE built, and is it reusable?",
-]
+PRELOADED_QUESTIONS_BY_CUSTOMER: Dict[str, List[str]] = {
+    "aldervane": [
+        "What did we promise Aldervane on EU data residency?",
+        "Why is adoption behind target?",
+        "What custom work has the FDE built, and is it reusable?",
+    ],
+    "northgate": [
+        "What is Northgate Mutual's current adoption trend on Model Vault?",
+        "What is causing open ticket SUP-2018?",
+        "What data flows automatically to Cohere under Northgate's Connected tier?",
+    ],
+    "halberd": [
+        "What can Cohere see for Halberd Defense Systems in Air-gapped tier?",
+        "Are there any imported signed escalation bundles for Halberd?",
+        "What security criteria were verified for Halberd's SCIF enclave?",
+    ],
+}
+
+PRELOADED_QUESTIONS: List[str] = PRELOADED_QUESTIONS_BY_CUSTOMER["aldervane"]
 
 SYSTEM_PROMPT = (
     "You are the Account Wiki assistant for Aldervane Therapeutics ($2.4M ARR, North for Pharma). "
@@ -68,7 +83,7 @@ def _inject_inline_markers(answer: str, native_citations: List[Dict[str, Any]], 
     return out
 
 
-def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]]) -> str:
+def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]], customer_id: str = "aldervane") -> str:
     """Build a crisp, accurate, inline-cited answer from the top reranked chunks in Demo mode."""
     q = question.lower()
 
@@ -78,7 +93,7 @@ def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]]) -> str
                 return f" [{idx}]"
         return ""
 
-    if "eu" in q and ("residency" in q or "data" in q or "promise" in q):
+    if customer_id == "aldervane" and "eu" in q and ("residency" in q or "data" in q or "promise" in q):
         r1 = _ref(lambda s: "presales" in s["source_type"] or "eu-central" in s["text"].lower())
         r2 = _ref(lambda s: "FDE-108" in s["chunk_id"] or "FDE-108" in s["text"])
         r3 = _ref(lambda s: "crm" in s["source_type"] or "call" in s["source_type"])
@@ -88,7 +103,7 @@ def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]]) -> str
             f"**Current status: On Track.** On October 28, 2026, Devon Park completed a 72-hour VPC Flow Logs & packet-capture egress audit (`FDE-108`) confirming zero bytes exited `eu-central-1`, formally signed off by Tomas Becker and Aldervane's EU DPO{r2}."
         )
 
-    if (
+    if customer_id == "aldervane" and (
         "adoption" in q
         or "wau" in q
         or ("behind" in q and ("target" in q or "300" in q))
@@ -106,7 +121,7 @@ def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]]) -> str
             f"3. **Delayed EU Entra ID SSO rollout (`FDE-120`):** Tomas Becker is holding back the remaining 45 Munich/Basel Clinical Ops licenses until both P2 fixes ship (ETAs: Dec 18 & Dec 20){r_qbr}."
         )
 
-    if "custom" in q or "fde" in q or "reusable" in q or "pubmed" in q or "chunker" in q:
+    if customer_id == "aldervane" and ("custom" in q or "fde" in q or "reusable" in q or "pubmed" in q or "chunker" in q):
         r_readme = _ref(lambda s: s["source_type"] == "fde_repo")
         r_pm = _ref(lambda s: "FDE-112" in s["text"] or "pubmed" in s["chunk_id"])
         r_ch = _ref(lambda s: "FDE-116" in s["text"] or "chunker" in s["chunk_id"])
@@ -118,12 +133,13 @@ def _demo_synthesize_answer(question: str, sources: List[Dict[str, Any]]) -> str
             f"**High Reusability:** Two other biopharma customers (**HelixBio**, $1.9M ARR, and **Vireon Pharma**, $1.8M ARR) have requested both components. FDE filed **`PROD-312` and `PROD-315`** to promote them into core **North for Pharma** (covering **$6.1M combined Pharma ARR**){r_prod}."
         )
 
-    # General grounded fallback from top reranked chunks
+    # General grounded fallback from top reranked chunks (respects tier provenance)
     bullets = []
     for idx, s in enumerate(sources[:4], start=1):
         snippet = " ".join(s["text"].split())[:220]
-        bullets.append(f"- **{s['title']}** ({s['date']}): {snippet}... [{idx}]")
-    return "Based on the Aldervane Therapeutics account corpus:\n\n" + "\n".join(bullets)
+        prov = s.get("provenance", "cohere_internal")
+        bullets.append(f"- **{s['title']}** ({s['date']}, `{prov}`): {snippet}... [{idx}]")
+    return f"Based on the {customer_id.title()} Account Wiki sources:\n\n" + "\n".join(bullets)
 
 
 class AccountWikiRAG:
@@ -239,7 +255,7 @@ class AccountWikiRAG:
             native_citations = chat_res.get("citations") or []
             usage = chat_res.get("usage") or {}
         else:
-            answer = _demo_synthesize_answer(question, sources)
+            answer = _demo_synthesize_answer(question, sources, customer_id=self.store.customer_id)
             mode = "demo"
             native_citations = []
             usage = {"input_tokens": sum(len(s["text"].split()) for s in sources), "output_tokens": len(answer.split())}
@@ -256,6 +272,8 @@ class AccountWikiRAG:
                     "title": s["title"],
                     "date": s["date"],
                     "author": s["author"],
+                    "tier": s.get("tier", self.store.tier),
+                    "provenance": s.get("provenance", "cohere_internal"),
                     "vector_score": s.get("vector_score"),
                     "rerank_score": s.get("rerank_score"),
                     "excerpt": s["text"][:320],
@@ -263,7 +281,16 @@ class AccountWikiRAG:
                 }
             )
 
+        visibility = (
+            build_visibility_summary(self.store.profile, self.store.load_ingested_items())
+            if self.store.profile
+            else None
+        )
+
         return {
+            "customer_id": self.store.customer_id,
+            "tier": self.store.tier,
+            "visibility_badge": visibility["visibility_badge"] if visibility else "",
             "question": question,
             "answer": answer,
             "mode": mode,

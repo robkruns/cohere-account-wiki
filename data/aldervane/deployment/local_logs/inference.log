@@ -1,0 +1,3 @@
+2026-12-13T10:12:04Z INFO  [inference] host=gpu-eu-01.aldervane.internal model=command-a-03-2025 region=eu-central-1 p50_ms=640 p95_ms=1180 status=OK
+2026-12-13T10:15:30Z INFO  [inference] host=gpu-eu-01.aldervane.internal model=rerank-v5.0-fast batch=24 p95_ms=145 citation_precision=0.94 chunker=protocol_section_chunker.py
+2026-12-14T08:05:19Z INFO  [inference] host=gpu-eu-01.aldervane.internal model=embed-v5.0-fast dim=1024 throughput_docs_sec=310 egress_bytes_external=0

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>North Embedded Support Agent</title>
+  <style>
+    :root {
+      --bg: #0d131a; --surface: #151d26; --surface-2: #1c2633; --border: #2a3747;
+      --text: #e8eef5; --muted: #8fa1b5; --accent: #39d399; --blue: #58a6ff;
+      --amber: #f5b951; --red: #f87171; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 22px; }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--border); }
+    .badge.connected { background: rgba(57,211,153,0.15); color: var(--accent); border-color: rgba(57,211,153,0.45); }
+    .badge.sovereign { background: rgba(245,185,81,0.15); color: var(--amber); border-color: rgba(245,185,81,0.45); }
+    .badge.air_gapped { background: rgba(248,113,113,0.15); color: var(--red); border-color: rgba(248,113,113,0.45); }
+    .badge.blue { background: rgba(88,166,255,0.15); color: var(--blue); border-color: rgba(88,166,255,0.45); }
+    main { max-width: 1120px; margin: 0 auto; padding: 20px 22px 60px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    button { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    button:hover { border-color: var(--blue); }
+    button.active { background: rgba(88,166,255,0.16); color: var(--blue); border-color: var(--blue); }
+    button.primary { background: var(--accent); color: #06140f; border-color: var(--accent); }
+    button.danger { background: rgba(248,113,113,0.15); color: var(--red); border-color: rgba(248,113,113,0.45); }
+    button.amber { background: rgba(245,185,81,0.15); color: var(--amber); border-color: rgba(245,185,81,0.45); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    input, textarea, select { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+    pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-x: auto; }
+    code { font-family: var(--mono); font-size: 12px; color: var(--blue); }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .drift-banner { background: rgba(245,185,81,0.12); border: 1px solid rgba(245,185,81,0.45); border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 12.5px; }
+    .cit-chip { display: inline-block; padding: 2px 7px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11.5px; margin: 3px 4px 0 0; font-family: var(--mono); }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); background: var(--surface-2); }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong id="agentTitle" style="font-size:16px;">North Embedded Support Agent</strong>
+        <span id="tierBadge" class="badge sovereign">loading...</span>
+        <span id="verBadge" class="badge blue">North --</span>
+      </div>
+      <div id="envLine" class="muted" style="margin-top:2px;">Customer Environment</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <button type="button" class="amber" onclick="openBypassModal()">Skip Agent — Human Support (Bypass)</button>
+      <a id="wikiLink" href="http://127.0.0.1:8001" target="_blank" style="color:var(--blue);font-size:12.5px;text-decoration:none;">Open Cohere Account Wiki ↗</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="tabs">
+    <button id="tab-chat" class="active" onclick="switchTab('chat')">1. In-Product Support Chat</button>
+    <button id="tab-queue" onclick="switchTab('queue')">2. Policy &amp; Approval Queue <span id="queueCount"></span></button>
+    <button id="tab-audit" onclick="switchTab('audit')">3. Customer Audit Log</button>
+    <button id="tab-policy" onclick="switchTab('policy')">4. Deployment Profile &amp; Redaction</button>
+  </div>
+
+  <div id="view-chat">
+    <div class="card">
+      <div class="muted" style="margin-bottom:8px;">Ask the local embedded agent (searches your versioned North doc pack + local deployment logs):</div>
+      <div id="presetRow" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;">
+        <input id="chatInput" type="text" placeholder="Ask about connector errors, PDF rendering, GPU memory, or policies..." onkeydown="if(event.key==='Enter') askAgent();" />
+        <button class="primary" style="white-space:nowrap;" onclick="askAgent()">Ask Agent</button>
+      </div>
+    </div>
+    <div id="chatResults"></div>
+  </div>
+
+  <div id="view-queue" style="display:none;">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong>Customer Admin Approval Queue</strong>
+          <div class="muted">Preview the exact redacted payload before it leaves your environment. Edit/redact fields, Approve &amp; Send (Sovereign), Export Signed .bundle (Air-gapped), or Reject.</div>
+        </div>
+        <button onclick="loadQueue()">Refresh Queue</button>
+      </div>
+    </div>
+    <div id="queueList"></div>
+  </div>
+
+  <div id="view-audit" style="display:none;">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Customer Audit Log (Every Send, Rejection, Export &amp; Bypass)</strong>
+        <button onclick="loadAudit()">Refresh</button>
+      </div>
+      <div id="auditTable"></div>
+    </div>
+  </div>
+
+  <div id="view-policy" style="display:none;">
+    <div class="card">
+      <strong>Active Deployment Profile (<code>profile.yaml</code>)</strong>
+      <pre id="profileJson" style="margin-top:10px;"></pre>
+    </div>
+  </div>
+
+  <!-- Bypass Modal -->
+  <div id="bypassModal" style="display:none;position:fixed;inset:0;background:rgba(5,9,14,0.78);align-items:center;justify-content:center;padding:16px;z-index:50;">
+    <div class="card" style="max-width:560px;width:100%;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Bypass Agent — Open Human Support Case</strong>
+        <button onclick="closeBypassModal()">Close</button>
+      </div>
+      <div class="muted" style="margin-bottom:10px;">Skip the embedded agent and open a normal case directly with a Cohere Support Engineer (works from the Account Wiki).</div>
+      <div style="display:grid;gap:8px;">
+        <input id="bpReporter" placeholder="Your name (e.g., Kevin Cho)" />
+        <input id="bpSubject" placeholder="Subject (e.g., Confluence webhook 429 burst during Q4 publish)" />
+        <select id="bpSeverity"><option value="P2">P2 — High</option><option value="P3" selected>P3 — Normal</option><option value="P1">P1 — Critical</option></select>
+        <textarea id="bpDesc" rows="4" placeholder="Describe the issue..."></textarea>
+        <button class="primary" onclick="submitBypass()">Open Case with Cohere Support</button>
+      </div>
+      <div id="bpStatus" class="muted" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let profile = null;
+  let chatHistory = [];
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  function switchTab(t) {
+    ["chat","queue","audit","policy"].forEach(id => {
+      document.getElementById("view-" + id).style.display = id === t ? "block" : "none";
+      document.getElementById("tab-" + id).classList.toggle("active", id === t);
+    });
+    if (t === "queue") loadQueue();
+    if (t === "audit") loadAudit();
+  }
+
+  async function init() {
+    const res = await fetch("/api/profile");
+    profile = await res.json();
+    document.title = `Embedded Agent — ${profile.customer_name}`;
+    document.getElementById("agentTitle").textContent = `${profile.customer_name} — Embedded Support Agent`;
+    const tb = document.getElementById("tierBadge");
+    tb.textContent = `Tier: ${profile.tier}`;
+    tb.className = `badge ${profile.tier}`;
+    document.getElementById("verBadge").textContent = `North ${profile.north_version} (Latest: ${profile.latest_docpack_version})`;
+    document.getElementById("envLine").textContent = `${profile.environment} · Model: ${profile.model_backend.provider}:${profile.model_backend.model_id}`;
+    if (profile.cohere_wiki_url) {
+      document.getElementById("wikiLink").href = profile.cohere_wiki_url;
+    } else {
+      document.getElementById("wikiLink").style.display = "none";
+    }
+    document.getElementById("profileJson").textContent = JSON.stringify(profile, null, 2);
+    document.getElementById("presetRow").innerHTML = (profile.preset_questions || []).map(q =>
+      `<button type="button" onclick="askAgent(${JSON.stringify(q).replace(/"/g,'&quot;')})">${esc(q)}</button>`
+    ).join("");
+    loadQueue();
+  }
+
+  async function askAgent(preset) {
+    const inp = document.getElementById("chatInput");
+    const q = (preset || inp.value).trim();
+    if (!q) return;
+    inp.value = q;
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question: q}),
+    });
+    const data = await res.json();
+    chatHistory.unshift(data);
+    renderChat();
+  }
+
+  function renderChat() {
+    document.getElementById("chatResults").innerHTML = chatHistory.map((item, idx) => `
+      <div class="card" style="border-left:3px solid var(--accent);">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <strong style="color:var(--blue);">Q: ${esc(item.question)}</strong>
+          <span class="muted">Backend: <code>${esc(item.backend_used)}</code></span>
+        </div>
+        ${(item.drift_notices || []).map(d => `
+          <div class="drift-banner">
+            <strong>Doc Pack Version Drift (North ${esc(d.installed_version)} vs Latest ${esc(d.latest_version)}):</strong>
+            Topic <code>${esc(d.topic)}</code> changed in North ${esc(d.latest_version)} — <em>${esc(d.latest_behavior)}</em>
+          </div>`).join("")}
+        <pre style="white-space:pre-wrap;font-family:inherit;font-size:13.5px;">${esc(item.answer)}</pre>
+        <div style="margin-top:8px;">
+          <div class="muted" style="margin-bottom:4px;">Citations (local doc pack &amp; log lines):</div>
+          ${(item.citations || []).map(c => `<span class="cit-chip" title="${esc(c.text)}">[${c.index}] ${esc(c.citation_ref)}</span>`).join("")}
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="amber" onclick="draftEscalationFromChat(${idx})">Draft Escalation (Redacted Context Bundle)</button>
+          <button onclick="openBypassModal()">Bypass to Human</button>
+        </div>
+      </div>`).join("");
+  }
+
+  async function draftEscalationFromChat(idx) {
+    const item = chatHistory[idx];
+    const res = await fetch("/api/escalations/draft", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        title: `Escalation: ${item.question}`,
+        summary: item.answer,
+        severity: "P2",
+        log_excerpts: item.log_excerpts || [],
+        question: item.question,
+        agent_answer: item.answer,
+      }),
+    });
+    const drafted = await res.json();
+    alert(`Escalation ${drafted.item_id} created (${drafted.status}) with ${drafted.redaction_report.total_redactions} automatic redactions.`);
+    switchTab("queue");
+  }
+
+  async function loadQueue() {
+    const res = await fetch("/api/queue");
+    const data = await res.json();
+    const pending = (data.items || []).filter(i => i.status === "pending_approval").length;
+    document.getElementById("queueCount").textContent = pending ? `(${pending})` : "";
+    const el = document.getElementById("queueList");
+    if (!data.items || !data.items.length) {
+      el.innerHTML = `<div class="card muted">No escalations queued yet. Ask a question in Support Chat and click "Draft Escalation".</div>`;
+      return;
+    }
+    el.innerHTML = data.items.map(it => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <strong>${esc(it.item_id)}</strong> — <span class="badge blue">${esc(it.status)}</span>
+            <span class="muted" style="margin-left:8px;">Redactions applied: <strong>${it.redaction_report.total_redactions}</strong> (${esc(JSON.stringify(it.redaction_report.counts_by_category))})</span>
+          </div>
+          <span class="muted">${esc(it.created_at)}</span>
+        </div>
+        <div style="display:grid;gap:8px;margin-bottom:10px;">
+          <label class="muted">Title (editable before approval):
+            <input id="title-${esc(it.item_id)}" value="${esc(it.payload.title)}" ${it.status !== "pending_approval" ? "disabled" : ""} />
+          </label>
+          <label class="muted">Summary (editable — redact any additional fields):
+            <textarea id="sum-${esc(it.item_id)}" rows="4" ${it.status !== "pending_approval" ? "disabled" : ""}>${esc(it.payload.summary)}</textarea>
+          </label>
+          <div class="muted">Exact redacted payload preview:</div>
+          <pre>${esc(JSON.stringify(it.payload, null, 2))}</pre>
+        </div>
+        ${it.status === "pending_approval" ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button onclick="saveEdit('${esc(it.item_id)}')">Save Edits</button>
+            ${profile && profile.tier === "air_gapped"
+              ? `<button class="primary" onclick="exportBundle('${esc(it.item_id)}')">Export Signed .bundle File (Offline)</button>`
+              : `<button class="primary" onclick="approveItem('${esc(it.item_id)}')">Approve &amp; Send to Cohere Account Wiki</button>`}
+            <button class="danger" onclick="rejectItem('${esc(it.item_id)}')">Reject</button>
+          </div>` : `<div class="muted">Delivery: <code>${esc(JSON.stringify(it.delivery || it.status))}</code></div>`}
+      </div>`).join("");
+  }
+
+  async function saveEdit(id) {
+    const title = document.getElementById("title-" + id).value;
+    const summary = document.getElementById("sum-" + id).value;
+    await fetch(`/api/queue/${id}`, {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({title, summary, actor: profile.approver_role}),
+    });
+    loadQueue();
+  }
+
+  async function approveItem(id) {
+    await saveEdit(id);
+    const res = await fetch(`/api/queue/${id}/approve`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({actor: profile.approver_role}),
+    });
+    const data = await res.json();
+    if (!res.ok) { alert("Blocked: " + (data.detail || "error")); return; }
+    alert(`Approved & sent ${id} to Cohere Account Wiki!`);
+    loadQueue();
+  }
+
+  async function exportBundle(id) {
+    await saveEdit(id);
+    const res = await fetch(`/api/queue/${id}/export-bundle`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({actor: profile.approver_role}),
+    });
+    const data = await res.json();
+    if (!res.ok) { alert("Export failed"); return; }
+    const blob = new Blob([JSON.stringify(data.bundle, null, 2)], {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = data.bundle_filename;
+    a.click();
+    loadQueue();
+  }
+
+  async function rejectItem(id) {
+    await fetch(`/api/queue/${id}/reject`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({actor: profile.approver_role, reason: "Rejected by admin"}),
+    });
+    loadQueue();
+  }
+
+  async function loadAudit() {
+    const res = await fetch("/api/audit");
+    const data = await res.json();
+    const rows = (data.entries || []).map(e => `
+      <tr>
+        <td><code>${esc(e.timestamp)}</code></td>
+        <td><span class="badge blue">${esc(e.action)}</span></td>
+        <td><code>${esc(e.item_id)}</code></td>
+        <td>${esc(e.actor)}</td>
+        <td>${e.redaction_count}</td>
+        <td><code>${esc(e.destination)}</code></td>
+        <td><code>${esc(e.sha256.slice(0, 12))}...</code></td>
+      </tr>`).join("");
+    document.getElementById("auditTable").innerHTML = rows
+      ? `<table><thead><tr><th>Timestamp</th><th>Action</th><th>Item</th><th>Actor</th><th>Redactions</th><th>Destination</th><th>SHA-256</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="muted">No audit events recorded yet.</div>`;
+  }
+
+  function openBypassModal() {
+    document.getElementById("bypassModal").style.display = "flex";
+  }
+  function closeBypassModal() {
+    document.getElementById("bypassModal").style.display = "none";
+  }
+  async function submitBypass() {
+    const reporter = document.getElementById("bpReporter").value.trim() || "Customer User";
+    const subject = document.getElementById("bpSubject").value.trim() || "Direct support request";
+    const description = document.getElementById("bpDesc").value.trim() || "Opened via bypass path.";
+    const severity = document.getElementById("bpSeverity").value;
+    const res = await fetch("/api/bypass", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({reporter, subject, description, severity}),
+    });
+    const data = await res.json();
+    document.getElementById("bpStatus").textContent = data.cohere_case
+      ? `Case ${data.cohere_case.case_id} opened in Cohere Support Console!`
+      : (data.message || JSON.stringify(data));
+  }
+
+  init();
+</script>
+</body>
+</html>

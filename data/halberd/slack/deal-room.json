@@ -1,0 +1,7 @@
+{
+  "channel": "#halberd-deal-room-internal",
+  "messages": [
+    {"date": "2026-08-15", "author": "Marcus Vance (AE)", "text": "Halberd Defense Systems closed won ($3.1M ARR)! Strictly air-gapped SCIF deployment."},
+    {"date": "2026-10-02", "author": "Devon Park (FDE)", "text": "Delivered North 2.3 offline container images + docpack north-2.3.tar. Registered Halberd Ed25519 public key for future signed bundle imports."}
+  ]
+}

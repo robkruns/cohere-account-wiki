@@ -1,0 +1,44 @@
+customer_id: northgate
+customer_name: Northgate Mutual
+tier: connected
+environment: "Cohere Hosted Model Vault (us-east-1 dedicated tenant)"
+north_version: "2.5"
+docpack_path: "docpacks/north-2.5.tar"
+local_logs_dir: "data/northgate/deployment/local_logs"
+agent_port: 8102
+cohere_wiki_url: "http://127.0.0.1:8001"
+bypass_enabled: true
+approver_role: "Platform Operations Lead (Automated Sync)"
+last_received_label: "live (5 mins ago)"
+
+allowed_data_categories:
+  - usage
+  - logs
+  - tickets
+  - escalations
+  - health_summaries
+
+blocked_data_categories:
+  - document_contents
+
+redaction_rules:
+  redact_names: false
+  redact_emails: true
+  redact_hostnames: false
+  redact_document_contents: true
+  redact_ip_addresses: false
+  redact_tokens: true
+  custom_terms:
+    - "acct-routing-"
+
+model_backend:
+  provider: cohere_api
+  model_id: "command-a-03-2025"
+  huggingface_repo: null
+  license: "Cohere Hosted API (Model Vault)"
+  base_url: "https://api.cohere.com"
+  fallback_to_local_rag: true
+
+signing:
+  algorithm: "ed25519"
+  key_id: "northgate-mv-2026"

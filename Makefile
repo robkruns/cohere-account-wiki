@@ -1,21 +1,36 @@
-.PHONY: demo build-wiki mcp test
+.PHONY: demo build-wiki build-docpacks agent-aldervane agent-northgate agent-halberd mcp test
 
-PYTHON ?= $(shell if [ -x .venv/bin/python ]; then echo .venv/bin/python; else echo python3; fi)
+PYTHON ?= .venv/bin/python
+PIP ?= .venv/bin/pip
 PORT ?= 8001
+HOST ?= 127.0.0.1
 
-demo:
-	@if [ ! -d .venv ]; then python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt; fi
-	@echo "[Account Wiki] Ingesting synthetic Aldervane corpus and building 7 cited wiki pages..."
-	@.venv/bin/python -m app.account_wiki.build
-	@echo "[Account Wiki] Launching UI at http://127.0.0.1:$(PORT)"
-	@(sleep 1.5; if command -v open >/dev/null 2>&1; then open "http://127.0.0.1:$(PORT)"; elif command -v xdg-open >/dev/null 2>&1; then xdg-open "http://127.0.0.1:$(PORT)"; fi) &
-	@.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port $(PORT)
+.venv:
+	python3 -m venv .venv
+	$(PIP) install --upgrade pip
+	$(PIP) install -r requirements.txt
 
-build-wiki:
-	$(PYTHON) -m app.account_wiki.build --force
+build-docpacks: .venv
+	$(PYTHON) -m docpacks.build_docpacks
 
-mcp:
+build-wiki: .venv
+	$(PYTHON) -m app.account_wiki.build
+
+demo: .venv
+	$(PYTHON) -m app.account_wiki.build
+	$(PYTHON) scripts/run_demo.py
+
+agent-aldervane: .venv
+	PROFILE_PATH=deployments/aldervane/profile.yaml $(PYTHON) -m uvicorn embedded_agent.server:app --host $(HOST) --port 8101
+
+agent-northgate: .venv
+	PROFILE_PATH=deployments/northgate/profile.yaml $(PYTHON) -m uvicorn embedded_agent.server:app --host $(HOST) --port 8102
+
+agent-halberd: .venv
+	PROFILE_PATH=deployments/halberd/profile.yaml $(PYTHON) -m uvicorn embedded_agent.server:app --host $(HOST) --port 8103
+
+mcp: .venv
 	$(PYTHON) -m app.account_wiki.mcp_server
 
-test:
+test: .venv
 	$(PYTHON) -m pytest -v

@@ -1,4 +1,4 @@
-"""CLI batch job to ingest data/aldervane/ and build all 7 cited Account Wiki pages.
+"""CLI batch job to build doc packs and ingest all 3 customer Account Wikis (tier-aware).
 
 Usage:
     python -m app.account_wiki.build [--force] [--demo]
@@ -12,8 +12,11 @@ from pathlib import Path
 
 from app.account_wiki.ingest import AccountWikiStore
 from app.account_wiki.rag import AccountWikiRAG
+from app.account_wiki.tiers import load_all_profiles
 from app.account_wiki.wiki_builder import AccountWikiBuilder
 from app.cohere_service import CohereService
+from docpacks.build_docpacks import build_all_docpacks
+from embedded_agent.policy.bundle import ensure_halberd_sample_bundle
 
 
 def _load_dotenv() -> None:
@@ -32,27 +35,29 @@ def _load_dotenv() -> None:
 
 def main() -> None:
     _load_dotenv()
-    parser = argparse.ArgumentParser(description="Ingest Aldervane corpus and build Account Wiki pages.")
+    parser = argparse.ArgumentParser(description="Build doc packs and ingest all customer Account Wikis.")
     parser.add_argument("--force", action="store_true", help="Force full re-ingestion and wiki rebuild.")
     parser.add_argument("--demo", action="store_true", help="Build using deterministic Demo mode.")
     args = parser.parse_args()
 
-    service = CohereService()
-    store = AccountWikiStore(service=service)
-    rag = AccountWikiRAG(store=store, service=service)
-    builder = AccountWikiBuilder(store=store, rag=rag, service=service)
+    build_all_docpacks()
+    profiles = load_all_profiles()
+    if "halberd" in profiles:
+        bundle_path = ensure_halberd_sample_bundle(profiles["halberd"])
+        print(f"[Account Wiki] Ready signed Halberd sample bundle -> {bundle_path}")
 
-    wiki = builder.build_wiki(force_demo=args.demo, force_rebuild=args.force)
-    stats = wiki["stats"]
-    print(
-        f"[Account Wiki] Ingested {stats['chunk_count']} chunks "
-        f"(hash={stats['corpus_hash']}, mode={stats['embed_mode']}, model={stats['embed_model']}) "
-        f"into {stats['vector_store']}."
-    )
-    print(
-        f"[Account Wiki] Built {len(wiki['pages'])} cited wiki pages "
-        f"(mode={wiki['mode']}, latency={wiki['build_latency_ms']} ms)."
-    )
+    service = CohereService()
+    for cid in ("aldervane", "northgate", "halberd"):
+        store = AccountWikiStore(service=service, customer_id=cid)
+        rag = AccountWikiRAG(store=store, service=service)
+        builder = AccountWikiBuilder(store=store, rag=rag, service=service)
+        wiki = builder.build_wiki(force_demo=args.demo, force_rebuild=args.force)
+        stats = wiki["stats"]
+        print(
+            f"[Account Wiki] {stats['account_name']} (tier={stats['tier']}): "
+            f"{stats['chunk_count']} chunks, {len(wiki['pages'])} pages "
+            f"(mode={wiki['mode']}, latency={wiki['build_latency_ms']} ms)."
+        )
 
 
 if __name__ == "__main__":

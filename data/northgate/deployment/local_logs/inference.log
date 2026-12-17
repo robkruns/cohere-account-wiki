@@ -1,0 +1,2 @@
+2026-12-13T15:00:11Z INFO  [inference] host=mv-northgate-gpu-01.cohere.vault model=command-a-03-2025 p50_ms=480 p95_ms=910 status=OK
+2026-12-14T09:00:04Z INFO  [inference] host=mv-northgate-gpu-01.cohere.vault model=rerank-v5.0-fast p95_ms=112 status=OK

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "SUP-2014",
+    "priority": "P3",
+    "status": "Resolved",
+    "theme": "Identity & ACLs",
+    "reporter": "Kevin Cho",
+    "owner": "Ravi Patel",
+    "created": "2026-10-05",
+    "resolved": "2026-10-06",
+    "summary": "Map Okta branch-manager group claim for Private Wealth library",
+    "details": "Updated group claim mapping in Model Vault SSO config; verified across 70 wealth advisors."
+  },
+  {
+    "id": "SUP-2018",
+    "priority": "P3",
+    "status": "Open",
+    "theme": "Confluence Connector Reliability",
+    "reporter": "Kevin Cho",
+    "owner": "Ravi Patel",
+    "created": "2026-12-10",
+    "updated": "2026-12-13",
+    "linked_jira": ["ENG-5104"],
+    "summary": "Confluence webhook burst triggers HTTP 429 on OAuth token refresh",
+    "details": "During quarterly compliance policy publishing (>60 webhooks/min), concurrent OAuth token refreshes hit Atlassian 429 rate limit. Mitigation: enable CONFLUENCE_OAUTH_SINGLEFLIGHT=true and CONFLUENCE_WEBHOOK_BATCH_MS=2000 in North 2.5 connector config."
+  }
+]

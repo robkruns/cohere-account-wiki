@@ -1,0 +1,3 @@
+2026-12-11T14:42:15Z WARN  [vllm-worker] host=gpu-scif-02.halberd.local ip=192.168.44.12 model=command-r7b max_num_seqs=16 max_model_len=65536 gpu_mem_used=78.9GiB/80GiB
+2026-12-11T14:42:18Z ERROR [vllm-worker] host=gpu-scif-02.halberd.local error="CUDA out of memory: KV-cache exhausted during 128k spec prefill while rerank-v5.0-fast batch=24 active on shared GPU"
+2026-12-11T14:42:19Z INFO  [vllm-worker] host=gpu-scif-02.halberd.local msg="North 2.3 lacks dynamic chunked prefill; mitigate by setting max_num_seqs=4, max_model_len=32768, RERANK_MAX_BATCH=8"

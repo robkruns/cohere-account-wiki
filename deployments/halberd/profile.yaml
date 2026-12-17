@@ -1,0 +1,47 @@
+customer_id: halberd
+customer_name: Halberd Defense Systems
+tier: air_gapped
+environment: "On-Premises Air-Gapped Enclave (SCIF / Zero Outbound Network)"
+north_version: "2.3"
+docpack_path: "docpacks/north-2.3.tar"
+local_logs_dir: "data/halberd/deployment/local_logs"
+agent_port: 8103
+cohere_wiki_url: null
+bypass_enabled: true
+approver_role: "Information System Security Officer (ISSO — Col. Ret. David Marsh)"
+last_received_label: "4 days ago (manual bundle)"
+
+allowed_data_categories:
+  - signed_export_bundles
+
+blocked_data_categories:
+  - usage
+  - raw_logs
+  - live_usage_telemetry
+  - tickets
+  - document_contents
+  - network_egress
+
+redaction_rules:
+  redact_names: true
+  redact_emails: true
+  redact_hostnames: true
+  redact_document_contents: true
+  redact_ip_addresses: true
+  redact_tokens: true
+  custom_terms:
+    - "PROJECT-VALKYRIE"
+    - "SCIF-BLDG-4"
+    - "HDS-CLASSIFIED"
+
+model_backend:
+  provider: ollama
+  model_id: "command-r7b"
+  huggingface_repo: "CohereLabs/c4ai-command-r7b-12-2024"
+  license: "CC-BY-NC-4.0 (non-commercial demo/research; for commercial air-gapped self-hosting use CohereLabs/North-Mini-Code-1.0 Apache-2.0 via vLLM)"
+  base_url: "http://127.0.0.1:11434"
+  fallback_to_local_rag: true
+
+signing:
+  algorithm: "ed25519"
+  key_id: "halberd-enclave-2026"

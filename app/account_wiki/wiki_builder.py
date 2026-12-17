@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from app.account_wiki.ingest import AccountWikiStore, DEFAULT_CACHE_DIR, DEFAULT_DATA_DIR
 from app.account_wiki.rag import AccountWikiRAG, DEFAULT_CHAT_MODEL
+from app.account_wiki.tiers import MERMAID_HYBRID_ARCHITECTURE_DIAGRAM, build_visibility_summary
 from app.cohere_service import CohereService
 
 WIKI_SECTIONS: List[Dict[str, str]] = [
@@ -40,7 +41,7 @@ WIKI_SECTIONS: List[Dict[str, str]] = [
     {
         "id": "adoption",
         "title": "Adoption & Usage",
-        "subtitle": "12-week WAU trajectory against the 300 Day-90 target and breakdown by use case",
+        "subtitle": "Weekly active user (WAU) trajectory against the account Day-90 target and breakdown by use case",
         "query": "Aldervane weekly active users WAU 210 target 300 literature review protocol QA competitive briefs tokens agent runs",
     },
     {
@@ -109,51 +110,137 @@ class AccountWikiBuilder:
         store: AccountWikiStore,
         rag: AccountWikiRAG,
         service: CohereService,
-        data_dir: Path = DEFAULT_DATA_DIR,
+        data_dir: Optional[Path] = None,
         cache_dir: Path = DEFAULT_CACHE_DIR,
     ) -> None:
         self.store = store
         self.rag = rag
         self.service = service
-        self.data_dir = data_dir
+        self.data_dir = data_dir or store.data_dir
         self.cache_dir = cache_dir
-        self.wiki_cache_file = self.cache_dir / "wiki_pages.json"
+        self.wiki_cache_file = self.cache_dir / f"wiki_pages_{store.customer_id}.json"
 
     def get_structured_data(self) -> Dict[str, Any]:
-        """Load structured CRM, usage CSV, Jira, and Support data for UI charts and tables."""
+        """Load structured CRM, tier-allowed usage CSV, Jira, and Support data for UI charts and tables."""
         opp = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
         jira = json.loads((self.data_dir / "jira" / "tickets.json").read_text(encoding="utf-8"))
         support = json.loads((self.data_dir / "support" / "tickets.json").read_text(encoding="utf-8"))
-        with (self.data_dir / "usage" / "weekly_usage.csv").open("r", encoding="utf-8") as f:
-            usage_rows = [
-                {
-                    "week": r["week"],
-                    "week_start": r["week_start"],
-                    "day": int(r["day_of_deployment"]),
-                    "total_wau": int(r["total_wau"]),
-                    "target_wau": int(r["target_wau"]),
-                    "lit_review_wau": int(r["lit_review_wau"]),
-                    "protocol_qa_wau": int(r["protocol_qa_wau"]),
-                    "comp_briefs_wau": int(r["comp_briefs_wau"]),
-                    "agent_runs": int(r["agent_runs"]),
-                    "tokens_millions": float(r["tokens_millions"]),
-                }
-                for r in csv.DictReader(f)
-            ]
+
+        usage_rows: List[Dict[str, Any]] = []
+        csv_path = self.data_dir / "usage" / "weekly_usage.csv"
+        # Respect Air-gapped tier visibility: never expose usage telemetry for air-gapped deployments
+        if csv_path.exists() and self.store.tier != "air_gapped":
+            with csv_path.open("r", encoding="utf-8") as f:
+                usage_rows = [
+                    {
+                        "week": r["week"],
+                        "week_start": r["week_start"],
+                        "day": int(r["day_of_deployment"]),
+                        "total_wau": int(r["total_wau"]),
+                        "target_wau": int(r["target_wau"]),
+                        "lit_review_wau": int(r["lit_review_wau"]),
+                        "protocol_qa_wau": int(r["protocol_qa_wau"]),
+                        "comp_briefs_wau": int(r["comp_briefs_wau"]),
+                        "agent_runs": int(r["agent_runs"]),
+                        "tokens_millions": float(r["tokens_millions"]),
+                    }
+                    for r in csv.DictReader(f)
+                ]
+
+        visibility = (
+            build_visibility_summary(self.store.profile, self.store.load_ingested_items())
+            if self.store.profile
+            else None
+        )
         return {
+            "customer_id": self.store.customer_id,
+            "tier": self.store.tier,
+            "visibility": visibility,
             "opportunity": opp,
             "usage_series": usage_rows,
             "jira_count": len(jira),
             "support_count": len(support),
-            "open_p2_tickets": [s for s in support if s["status"] == "Open" and s["priority"] == "P2"],
+            "open_p2_tickets": [s for s in support if s["status"] == "Open" and s["priority"] in ("P1", "P2", "P3")],
+            "ingested_external_items": self.store.load_ingested_items(),
             "diagrams": {
                 "pipeline": MERMAID_PIPELINE_DIAGRAM,
                 "deployment": MERMAID_DEPLOYMENT_DIAGRAM,
+                "hybrid_architecture": MERMAID_HYBRID_ARCHITECTURE_DIAGRAM,
             },
         }
 
+    def _build_generic_customer_section_md(self, section_id: str, sources: List[Dict[str, Any]]) -> str:
+        """Tier-aware wiki page markdown for Northgate Mutual (Connected) and Halberd Defense (Air-gapped)."""
+        opp = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
+        name = opp["account_name"]
+        tier = self.store.tier
+
+        def ref(pred) -> str:
+            for idx, s in enumerate(sources, start=1):
+                if pred(s):
+                    return f" [{idx}]"
+            return " [1]" if sources else ""
+
+        r_crm = ref(lambda s: s["chunk_id"] == "crm-opportunity-summary")
+        r_sc = ref(lambda s: s["chunk_id"] == "crm-success-criteria-and-use-cases")
+        r_st = ref(lambda s: s["chunk_id"] == "crm-stakeholders")
+        r_any = " [1]" if sources else ""
+        r_second = " [2]" if len(sources) > 1 else r_any
+
+        if section_id == "overview":
+            return (
+                f"**{name}** ({opp['industry']}, ~{opp['employee_count']:,} employees, {opp['headquarters']}) — **Sharing Tier: `{tier}`**{r_crm}.\n\n"
+                f"- **Contract:** {opp['contract_term_years']}-year **{opp['product']}** signed **{opp['signed_date']}** at **${opp['arr_usd'] / 1e6:.2f}M ARR** (${opp['tcv_usd'] / 1e6:.2f}M TCV){r_crm}.\n"
+                f"- **Deployment:** {opp['deployment_model']}{r_crm}.\n"
+                f"- **Health & Risk:** **{opp['health_score']}** / **{opp['renewal_risk']} Renewal Risk** — {opp['renewal_risk_summary']}{r_crm}"
+            )
+        if section_id == "promises":
+            lines = [f"- **{sc['id']} ({sc['status']}):** {sc['criterion']} — *{sc['current_evidence']}*{r_sc}" for sc in opp.get("success_criteria", [])]
+            return f"Contractual success criteria for **{name}** (`{tier}` tier):\n\n" + "\n".join(lines)
+        if section_id == "deployment":
+            r_fde = ref(lambda s: s["source_type"] == "fde_repo")
+            return (
+                f"**{name}** runs **{opp['product']}** ({opp['deployment_model']}){r_crm}.\n\n"
+                f"- **Models:** {', '.join(f'`{m}`' for m in opp['models_licensed'])}\n"
+                f"- **Connectors:** {', '.join(opp['connectors_in_scope'])}\n"
+                f"- **Sharing Policy:** Tier `{tier}` — {'automatic usage/log/ticket sync' if tier == 'connected' else ('admin approval queue required' if tier == 'sovereign' else 'strictly air-gapped; zero network calls; manual Ed25519 signed .bundle import only')}{r_fde}."
+            )
+        if section_id == "people":
+            cust = "\n".join(f"- **{p['name']}** ({p['title']}, {p['role']}, {p['location']}): {p['sentiment']}" for p in opp["stakeholders"]["customer"])
+            coh = ", ".join(f"{p['name']} ({p['role']})" for p in opp["stakeholders"]["cohere"])
+            return f"Key stakeholders for **{name}**{r_st}:\n\n{cust}\n\n- **Cohere Team:** {coh}{r_st}."
+        if section_id == "adoption":
+            if tier == "air_gapped":
+                return (
+                    f"**Usage Telemetry Unavailable (Air-Gapped Tier):** {name} runs in a zero-egress SCIF enclave with no network path to Cohere{r_crm}. "
+                    f"Cohere's Account Wiki does **not** receive live WAU or token telemetry — only manually exported, Ed25519-signed support `.bundle` files are visible here."
+                )
+            r_usage = ref(lambda s: s["source_type"] == "usage")
+            ucs = "\n".join(f"- **{u['name']} ({u['department']}):** {u['current_wau']} / {u['target_users']} WAU" for u in opp.get("use_cases", []))
+            return f"Live Connected-tier adoption for **{name}** (Day {opp['current_day']}){r_usage}:\n\n{ucs}"
+        if section_id == "issues":
+            ext = self.store.load_ingested_items()
+            sup = json.loads((self.data_dir / "support" / "tickets.json").read_text(encoding="utf-8"))
+            open_sup = [s for s in sup if s["status"] == "Open"]
+            lines = [
+                f"- **Open {s['priority']} `{s['id']}`:** {s['summary']} — {s['details']}{ref(lambda c, tid=s['id']: tid in c['chunk_id'] or tid in c['text'])}"
+                for s in open_sup
+            ]
+            for it in ext:
+                lines.append(f"- **Imported `{it['item_id']}` (`{it.get('provenance')}`):** {it.get('title')} — {it.get('summary', '')[:220]}{r_second}")
+            if not lines:
+                lines.append(
+                    f"- No open escalations currently visible in Cohere's Account Wiki for `{tier}` tier. "
+                    + ("Import a signed `.bundle` file on the Bundle Import tab to ingest offline escalations." if tier == "air_gapped" else "")
+                )
+            return f"Issues & escalations visible to Cohere for **{name}** (`{tier}` tier):\n\n" + "\n".join(lines)
+        return f"Field & product learnings captured for **{name}** (`{tier}` tier){r_any}:\n\n- {opp['renewal_risk_summary']}"
+
     def _build_section_demo_markdown(self, section_id: str, sources: List[Dict[str, Any]]) -> str:
         """Richly cited markdown for each of the 7 wiki pages grounded in real chunk IDs."""
+        if self.store.customer_id != "aldervane":
+            return self._build_generic_customer_section_md(section_id, sources)
+
         def ref(pred) -> str:
             for idx, s in enumerate(sources, start=1):
                 if pred(s):
@@ -250,7 +337,7 @@ class AccountWikiBuilder:
         use_live = (not force_demo) and self.service.has_live_key(api_key)
         desired_mode = "live" if use_live else "demo"
 
-        cache_file = self.cache_dir / f"wiki_pages_{desired_mode}.json"
+        cache_file = self.cache_dir / f"wiki_pages_{self.store.customer_id}_{desired_mode}.json"
         if not force_rebuild and cache_file.exists():
             try:
                 cached = json.loads(cache_file.read_text(encoding="utf-8"))
@@ -261,18 +348,28 @@ class AccountWikiBuilder:
 
         pages: Dict[str, Dict[str, Any]] = {}
         for sec in WIKI_SECTIONS:
+            query = sec["query"] if self.store.customer_id == "aldervane" else f"{self.store.account_name} {sec['title']} {sec['subtitle']}"
             ret = self.rag.retrieve(
-                question=sec["query"],
+                question=query,
                 top_k=12,
                 top_n=6,
                 api_key=api_key,
                 force_demo=force_demo,
             )
             sources = list(ret["reranked"])
-            if sec["id"] == "deployment" and not any(s["source_type"] == "fde_repo" for s in sources):
-                fde_readme = self.store.get_chunk("fde-README")
-                if fde_readme:
-                    sources.append(fde_readme)
+            existing_ids = {s["chunk_id"] for s in sources}
+            required_by_section = {
+                "overview": ["crm-opportunity-summary"],
+                "promises": ["crm-success-criteria-and-use-cases"],
+                "people": ["crm-stakeholders"],
+                "deployment": ["crm-opportunity-summary", "fde-README"],
+            }
+            for req_cid in required_by_section.get(sec["id"], []):
+                if req_cid not in existing_ids:
+                    ch = self.store.get_chunk(req_cid)
+                    if ch:
+                        sources.append(ch)
+                        existing_ids.add(req_cid)
             citations = [
                 {
                     "index": idx,
@@ -282,6 +379,8 @@ class AccountWikiBuilder:
                     "title": s["title"],
                     "date": s["date"],
                     "author": s["author"],
+                    "tier": s.get("tier", self.store.tier),
+                    "provenance": s.get("provenance", "cohere_internal"),
                     "rerank_score": s.get("rerank_score"),
                     "excerpt": s["text"][:280],
                     "text": s["text"],
@@ -295,7 +394,7 @@ class AccountWikiBuilder:
                     for s in sources
                 ]
                 prompt = (
-                    f"Write the '{sec['title']}' wiki page for Aldervane Therapeutics ({sec['subtitle']}). "
+                    f"Write the '{sec['title']}' wiki page for {self.store.account_name} ({sec['subtitle']}). "
                     f"Use concise Markdown bullets (120-200 words), include exact numbers/ticket IDs/dates from the sources, "
                     f"and cite sources inline as [1], [2], etc."
                 )
@@ -325,8 +424,12 @@ class AccountWikiBuilder:
                 "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             }
 
+        structured = self.get_structured_data()
         result = {
-            "account_name": "Aldervane Therapeutics",
+            "customer_id": self.store.customer_id,
+            "account_name": self.store.account_name,
+            "tier": self.store.tier,
+            "visibility": structured.get("visibility"),
             "corpus_hash": stats["corpus_hash"],
             "mode": desired_mode,
             "build_latency_ms": round((time.perf_counter() - t0) * 1000, 1),
@@ -334,7 +437,7 @@ class AccountWikiBuilder:
             "stats": stats,
             "sections_order": [s["id"] for s in WIKI_SECTIONS],
             "pages": pages,
-            "structured": self.get_structured_data(),
+            "structured": structured,
         }
         cache_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
@@ -347,11 +450,14 @@ class AccountWikiBuilder:
         """Generate a one-click Presales-to-FDE Handoff Deployment Brief as cited Markdown (<30s)."""
         t0 = time.perf_counter()
         self.store.ensure_loaded(api_key=api_key, force_demo=force_demo)
+        brief_query = (
+            "Aldervane presales handoff deployment brief use cases success criteria architecture VPC "
+            "eu-central-1 stakeholders promises risks PubMed protocol chunker SharePoint"
+            if self.store.customer_id == "aldervane"
+            else f"{self.store.account_name} presales handoff deployment brief use cases success criteria architecture stakeholders promises risks"
+        )
         ret = self.rag.retrieve(
-            question=(
-                "Aldervane presales handoff deployment brief use cases success criteria architecture VPC "
-                "eu-central-1 stakeholders promises risks PubMed protocol chunker SharePoint"
-            ),
+            question=brief_query,
             top_k=14,
             top_n=8,
             api_key=api_key,
@@ -394,9 +500,9 @@ class AccountWikiBuilder:
                 for s in sources
             ]
             prompt = (
-                "Generate a concise, structured Presales-to-FDE Deployment Handoff Brief in Markdown for Aldervane Therapeutics. "
+                f"Generate a concise, structured Presales-to-FDE Deployment Handoff Brief in Markdown for {self.store.account_name}. "
                 "Include these exact sections: 1) Deal & Executive Summary, 2) Use Cases & Target Users, "
-                "3) Contractual Promises & Day-90 Success Criteria, 4) Target Architecture & EU Residency Controls, "
+                "3) Contractual Promises & Day-90 Success Criteria, 4) Target Architecture & Security/Residency Controls, "
                 "5) Key Stakeholders (Customer & Cohere), and 6) Technical Risks & Immediate FDE Action Plan. "
                 "Cite supporting documents inline as [1], [2], etc."
             )
@@ -417,6 +523,25 @@ class AccountWikiBuilder:
             mode = chat_res.get("mode", "live")
         else:
             mode = "demo"
+            if self.store.customer_id != "aldervane":
+                opp = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
+                sc_lines = "\n".join(f"- **{s['id']} ({s['status']}):** {s['criterion']}" for s in opp.get("success_criteria", []))
+                markdown = (
+                    f"# Presales-to-FDE Deployment Handoff Brief: {opp['account_name']}\n\n"
+                    f"**Sharing Tier:** `{self.store.tier}` · **ARR:** ${opp['arr_usd'] / 1e6:.2f}M · **Deployment:** {opp['deployment_model']} [1]\n\n"
+                    f"## 1. Success Criteria\n{sc_lines}\n\n"
+                    f"## 2. Current Risks & Visibility\n- {opp['renewal_risk_summary']} [1]"
+                )
+                return {
+                    "customer_id": self.store.customer_id,
+                    "tier": self.store.tier,
+                    "title": f"Presales-to-FDE Deployment Handoff Brief — {opp['account_name']}",
+                    "mode": mode,
+                    "markdown": markdown,
+                    "citations": citations,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                    "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                }
 
             def ref(pred) -> str:
                 for idx, s in enumerate(sources, start=1):
@@ -455,7 +580,9 @@ class AccountWikiBuilder:
             )
 
         return {
-            "title": "Presales-to-FDE Deployment Handoff Brief — Aldervane Therapeutics",
+            "customer_id": self.store.customer_id,
+            "tier": self.store.tier,
+            "title": f"Presales-to-FDE Deployment Handoff Brief — {self.store.account_name}",
             "mode": mode,
             "markdown": markdown,
             "citations": citations,
@@ -528,17 +655,36 @@ class AccountWikiBuilder:
             if t["status"] not in ("Done", "Resolved"):
                 entry["open_count"] += 1
 
+        opp_meta = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
         ranked_clusters: List[Dict[str, Any]] = []
         for th, data in clusters_map.items():
-            meta = theme_meta.get(
-                th,
-                {
-                    "arr_at_risk_usd": 250000,
-                    "arr_rationale": "Operational deployment tickets (resolved)",
-                    "severity": "Low (Resolved)",
-                    "product_ask": "Monitor across future enterprise rollouts.",
-                },
-            )
+            if self.store.customer_id == "aldervane":
+                meta = theme_meta.get(
+                    th,
+                    {
+                        "arr_at_risk_usd": 250000,
+                        "arr_rationale": "Operational deployment tickets (resolved)",
+                        "severity": "Low (Resolved)",
+                        "product_ask": "Monitor across future enterprise rollouts.",
+                    },
+                )
+            else:
+                account_arr = int(opp_meta.get("arr_usd", 0))
+                is_open = data["open_count"] > 0
+                meta = {
+                    "arr_at_risk_usd": account_arr if is_open else 0,
+                    "arr_rationale": (
+                        f"{opp_meta['account_name']} (${account_arr / 1e6:.2f}M ARR): {data['open_count']} open ticket(s) in '{th}'"
+                        if is_open
+                        else f"{opp_meta['account_name']}: all {len(data['support_tickets']) + len(data['jira_tickets'])} ticket(s) in '{th}' resolved"
+                    ),
+                    "severity": "High (Open)" if is_open else "Low (Resolved)",
+                    "product_ask": (
+                        f"Resolve open '{th}' ticket(s): {', '.join(data['support_tickets'] + data['jira_tickets'])}."
+                        if is_open
+                        else f"No active blocker in '{th}' (all tickets resolved)."
+                    ),
+                }
             ranked_clusters.append(
                 {
                     "theme": th,
@@ -556,22 +702,29 @@ class AccountWikiBuilder:
         # Rank primarily by open issues + ARR at risk so active P2 blockers & $6.1M Pharma reuse lead
         ranked_clusters.sort(key=lambda c: (c["open_count"] > 0, c["arr_at_risk_usd"]), reverse=True)
 
-        # Build citations from key ticket chunks
-        key_chunk_ids = [
-            "support-SUP-1041",
-            "jira-ENG-4812",
-            "support-SUP-1044",
-            "jira-ENG-4839",
-            "jira-PROD-312",
-            "jira-FDE-120",
-        ]
+        # Build citations from key ticket chunks for this customer
+        if self.store.customer_id == "aldervane":
+            key_chunk_ids = [
+                "support-SUP-1041",
+                "jira-ENG-4812",
+                "support-SUP-1044",
+                "jira-ENG-4839",
+                "jira-PROD-312",
+                "jira-FDE-120",
+            ]
+        else:
+            key_chunk_ids = (
+                [f"support-{t['id']}" for t in support_tickets[:4]]
+                + [f"jira-{t['id']}" for t in jira_tickets[:4]]
+                + ["crm-opportunity-summary"]
+            )
         citations = []
-        for idx, cid in enumerate(key_chunk_ids, start=1):
+        for cid in key_chunk_ids:
             c = self.store.get_chunk(cid)
             if c:
                 citations.append(
                     {
-                        "index": idx,
+                        "index": len(citations) + 1,
                         "chunk_id": c["chunk_id"],
                         "source_type": c["source_type"],
                         "file": c["file"],
@@ -583,6 +736,7 @@ class AccountWikiBuilder:
                     }
                 )
 
+        opp_meta = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
         use_live = (not force_demo) and self.service.has_live_key(api_key)
         if use_live and citations:
             chat_docs = [
@@ -596,8 +750,8 @@ class AccountWikiBuilder:
             )
             prompt = (
                 f"Write a crisp 'Weekly Product Friction Digest' note from FDE & Support to the North Product team "
-                f"based on Aldervane Therapeutics (Day 75, $2.4M ARR). Rank the top friction themes by ARR at risk "
-                f"using these clustered ticket stats and cite the tickets inline as [1], [2], etc.:\n\n{cluster_summary}"
+                f"based on {self.store.account_name} (Day {opp_meta.get('current_day', 75)}, ${opp_meta.get('arr_usd', 0) / 1e6:.2f}M ARR, `{self.store.tier}` tier). "
+                f"Rank the top friction themes by ARR at risk using these clustered ticket stats and cite the tickets inline as [1], [2], etc.:\n\n{cluster_summary}"
             )
             chat_res = self.service.chat(
                 prompt=prompt,
@@ -616,6 +770,26 @@ class AccountWikiBuilder:
             mode = chat_res.get("mode", "live")
         else:
             mode = "demo"
+            if self.store.customer_id != "aldervane":
+                opp = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
+                ext = self.store.load_ingested_items()
+                note_md = (
+                    f"# Weekly Product Friction Digest — {opp['account_name']} (`{self.store.tier}` tier)\n\n"
+                    f"**Tickets Visible to Cohere:** {len(jira_tickets)} Jira + {len(support_tickets)} Support + {len(ext)} imported/approved escalations.\n\n"
+                    f"- {opp['renewal_risk_summary']}"
+                )
+                return {
+                    "customer_id": self.store.customer_id,
+                    "tier": self.store.tier,
+                    "title": f"Weekly Product Friction Digest — {opp['account_name']}",
+                    "mode": mode,
+                    "total_tickets_analyzed": len(jira_tickets) + len(support_tickets) + len(ext),
+                    "clusters": ranked_clusters,
+                    "markdown": note_md,
+                    "citations": citations,
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                    "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                }
             note_md = (
                 "# Weekly Product Friction Digest — North for Pharma (Week of 2026-12-14)\n\n"
                 "**From:** FDE, Support & Customer Success · **To:** North Core Product & Pharma Verticals\n"

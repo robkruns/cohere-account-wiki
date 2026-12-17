@@ -1,0 +1,67 @@
+services:
+  account-wiki:
+    build:
+      context: .
+      dockerfile: embedded_agent/Dockerfile
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    environment:
+      COHERE_READONLY_PUBLIC_KEYS: "1"
+    env_file:
+      - .env
+    volumes:
+      - ./app:/app/app
+      - public-keys:/app/.account_wiki_data/public_keys:ro
+      - halberd-sample-bundle:/app/.account_wiki_data/sample_bundles:ro
+
+  agent-aldervane:
+    build:
+      context: .
+      dockerfile: embedded_agent/Dockerfile
+    environment:
+      PROFILE_PATH: /app/deployments/aldervane/profile.yaml
+      AGENT_PORT: "8101"
+      COHERE_WIKI_URL: http://account-wiki:8001
+    ports:
+      - "8101:8101"
+    volumes:
+      - public-keys:/app/.account_wiki_data/public_keys
+
+  agent-northgate:
+    build:
+      context: .
+      dockerfile: embedded_agent/Dockerfile
+    environment:
+      PROFILE_PATH: /app/deployments/northgate/profile.yaml
+      AGENT_PORT: "8102"
+      COHERE_WIKI_URL: http://account-wiki:8001
+    ports:
+      - "8102:8102"
+    env_file:
+      - .env
+    volumes:
+      - public-keys:/app/.account_wiki_data/public_keys
+
+  agent-halberd:
+    build:
+      context: .
+      dockerfile: embedded_agent/Dockerfile
+    environment:
+      PROFILE_PATH: /app/deployments/halberd/profile.yaml
+      AGENT_PORT: "8103"
+    ports:
+      - "8103:8103"
+    volumes:
+      - halberd-private-keys:/app/.account_wiki_data/keys
+      - public-keys:/app/.account_wiki_data/public_keys
+      - halberd-sample-bundle:/app/.account_wiki_data/sample_bundles
+      - halberd-exports:/app/.account_wiki_data/exports
+    # halberd-private-keys and halberd-exports are mounted ONLY on agent-halberd so keys and
+    # untransferred exports persist across container recreation without crossing to account-wiki.
+
+volumes:
+  public-keys:
+  halberd-private-keys:
+  halberd-sample-bundle:
+  halberd-exports:
