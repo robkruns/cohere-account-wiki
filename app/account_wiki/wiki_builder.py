@@ -41,7 +41,7 @@ WIKI_SECTIONS: List[Dict[str, str]] = [
     {
         "id": "adoption",
         "title": "Adoption & Usage",
-        "subtitle": "12-week WAU trajectory against the 300 Day-90 target and breakdown by use case",
+        "subtitle": "Weekly active user (WAU) trajectory against the account Day-90 target and breakdown by use case",
         "query": "Aldervane weekly active users WAU 210 target 300 literature review protocol QA competitive briefs tokens agent runs",
     },
     {
@@ -655,17 +655,36 @@ class AccountWikiBuilder:
             if t["status"] not in ("Done", "Resolved"):
                 entry["open_count"] += 1
 
+        opp_meta = json.loads((self.data_dir / "crm" / "opportunity.json").read_text(encoding="utf-8"))
         ranked_clusters: List[Dict[str, Any]] = []
         for th, data in clusters_map.items():
-            meta = theme_meta.get(
-                th,
-                {
-                    "arr_at_risk_usd": 250000,
-                    "arr_rationale": "Operational deployment tickets (resolved)",
-                    "severity": "Low (Resolved)",
-                    "product_ask": "Monitor across future enterprise rollouts.",
-                },
-            )
+            if self.store.customer_id == "aldervane":
+                meta = theme_meta.get(
+                    th,
+                    {
+                        "arr_at_risk_usd": 250000,
+                        "arr_rationale": "Operational deployment tickets (resolved)",
+                        "severity": "Low (Resolved)",
+                        "product_ask": "Monitor across future enterprise rollouts.",
+                    },
+                )
+            else:
+                account_arr = int(opp_meta.get("arr_usd", 0))
+                is_open = data["open_count"] > 0
+                meta = {
+                    "arr_at_risk_usd": account_arr if is_open else 0,
+                    "arr_rationale": (
+                        f"{opp_meta['account_name']} (${account_arr / 1e6:.2f}M ARR): {data['open_count']} open ticket(s) in '{th}'"
+                        if is_open
+                        else f"{opp_meta['account_name']}: all {len(data['support_tickets']) + len(data['jira_tickets'])} ticket(s) in '{th}' resolved"
+                    ),
+                    "severity": "High (Open)" if is_open else "Low (Resolved)",
+                    "product_ask": (
+                        f"Resolve open '{th}' ticket(s): {', '.join(data['support_tickets'] + data['jira_tickets'])}."
+                        if is_open
+                        else f"No active blocker in '{th}' (all tickets resolved)."
+                    ),
+                }
             ranked_clusters.append(
                 {
                     "theme": th,
