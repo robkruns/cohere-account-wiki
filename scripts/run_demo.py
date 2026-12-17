@@ -68,13 +68,21 @@ def main() -> None:
         (
             "Embedded Agent — Aldervane (Sovereign)",
             [py, "-m", "uvicorn", "embedded_agent.server:app", "--host", host, "--port", "8101"],
-            {**os.environ, "PROFILE_PATH": str(REPO_ROOT / "deployments" / "aldervane" / "profile.yaml")},
+            {
+                **os.environ,
+                "PROFILE_PATH": str(REPO_ROOT / "deployments" / "aldervane" / "profile.yaml"),
+                "COHERE_WIKI_URL": f"http://{host}:{wiki_port}",
+            },
             f"http://{host}:8101",
         ),
         (
             "Embedded Agent — Northgate (Connected)",
             [py, "-m", "uvicorn", "embedded_agent.server:app", "--host", host, "--port", "8102"],
-            {**os.environ, "PROFILE_PATH": str(REPO_ROOT / "deployments" / "northgate" / "profile.yaml")},
+            {
+                **os.environ,
+                "PROFILE_PATH": str(REPO_ROOT / "deployments" / "northgate" / "profile.yaml"),
+                "COHERE_WIKI_URL": f"http://{host}:{wiki_port}",
+            },
             f"http://{host}:8102",
         ),
         (

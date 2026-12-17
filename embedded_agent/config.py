@@ -146,7 +146,13 @@ def load_profile(profile_path: str | Path) -> DeploymentProfile:
     )
 
     # Air-gapped deployments fail closed: never retain a remote Cohere wiki URL
-    cohere_url = None if tier == "air_gapped" else raw.get("cohere_wiki_url", "http://127.0.0.1:8001")
+    import os
+
+    cohere_url = (
+        None
+        if tier == "air_gapped"
+        else (os.environ.get("COHERE_WIKI_URL") or raw.get("cohere_wiki_url", "http://127.0.0.1:8001"))
+    )
 
     return DeploymentProfile(
         customer_id=str(raw["customer_id"]),
