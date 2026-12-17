@@ -31,7 +31,7 @@ class ChatRequest(BaseModel):
 
 
 class DraftEscalationRequest(BaseModel):
-    title: str = Field(..., min_length=2, max_length=300)
+    title: str = Field(..., min_length=2, max_length=1200)
     summary: str = Field(..., min_length=2, max_length=4000)
     category: Optional[str] = None
     severity: str = "P2"
