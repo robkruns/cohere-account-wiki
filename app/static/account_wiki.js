@@ -174,15 +174,17 @@
     const W = 680, H = 240, padL = 46, padR = 24, padT = 22, padB = 34;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
-    const maxY = 320;
+    const targetWau = Number(series[series.length - 1].target_wau || 300);
+    const maxVal = Math.max(targetWau, ...series.map((r) => Number(r.total_wau || 0)));
+    const maxY = Math.ceil((maxVal + 20) / 50) * 50;
     const xAt = (i) => padL + (i / Math.max(1, series.length - 1)) * plotW;
     const yAt = (v) => padT + plotH - (v / maxY) * plotH;
 
     const linePts = series.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.total_wau).toFixed(1)}`).join(" ");
     const areaPts = `${padL},${yAt(0).toFixed(1)} ${linePts} ${xAt(series.length - 1).toFixed(1)},${yAt(0).toFixed(1)}`;
-    const targetY = yAt(300).toFixed(1);
+    const targetY = yAt(targetWau).toFixed(1);
 
-    const gridLines = [0, 100, 200, 300].map((val) => {
+    const gridLines = [0, Math.round(maxY / 3), Math.round((2 * maxY) / 3), maxY].map((val) => {
       const y = yAt(val).toFixed(1);
       return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#2c3847" stroke-dasharray="3 3"/>
               <text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" fill="#93a4b8" font-size="11">${val}</text>`;
@@ -193,17 +195,17 @@
       const cy = yAt(r.total_wau).toFixed(1);
       const isLast = i === series.length - 1;
       return `<circle cx="${cx}" cy="${cy}" r="${isLast ? 5.5 : 3.5}" fill="${isLast ? "#f2b84b" : "#39d399"}" stroke="#0f1419" stroke-width="1.5">
-                <title>${r.week} (Day ${r.day}): ${r.total_wau} WAU (Lit: ${r.lit_review_wau}, Protocol: ${r.protocol_qa_wau}, Strategy: ${r.comp_briefs_wau})</title>
+                <title>${r.week} (Day ${r.day}): ${r.total_wau} WAU</title>
               </circle>
               ${i % 2 === 0 || isLast ? `<text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#93a4b8" font-size="10">${r.week}</text>` : ""}
-              ${isLast ? `<text x="${Number(cx) - 6}" y="${Number(cy) - 10}" text-anchor="end" fill="#f2b84b" font-size="11" font-weight="700">210 WAU (Day 75)</text>` : ""}`;
+              ${isLast ? `<text x="${Number(cx) - 6}" y="${Number(cy) - 10}" text-anchor="end" fill="#f2b84b" font-size="11" font-weight="700">${r.total_wau} WAU (Day ${r.day})</text>` : ""}`;
     }).join("");
 
     return `
       <svg viewBox="0 0 ${W} ${H}" style="width:100%; max-width:720px; height:auto; display:block; background:#0f1419; border:1px solid var(--border); border-radius:8px; padding:4px;">
         ${gridLines}
         <line x1="${padL}" y1="${targetY}" x2="${W - padR}" y2="${targetY}" stroke="#ff7b72" stroke-width="2" stroke-dasharray="6 4"/>
-        <text x="${W - padR - 4}" y="${Number(targetY) - 6}" text-anchor="end" fill="#ff7b72" font-size="11" font-weight="700">Day-90 Target: 300 WAU</text>
+        <text x="${W - padR - 4}" y="${Number(targetY) - 6}" text-anchor="end" fill="#ff7b72" font-size="11" font-weight="700">Day-90 Target: ${targetWau} WAU</text>
         <polygon points="${areaPts}" fill="rgba(57, 211, 153, 0.14)"/>
         <polyline points="${linePts}" fill="none" stroke="#39d399" stroke-width="2.6"/>
         ${dots}
@@ -341,12 +343,22 @@
     }
 
     if (sectionId === "adoption") {
+      if (structured.tier === "air_gapped") {
+        return `
+          <div class="card" style="margin-top:14px;">
+            <h4 style="margin:0 0 6px;">Telemetry Unavailable (Air-Gapped Tier)</h4>
+            <p class="muted" style="margin:0;">Air-gapped deployments never stream WAU or usage telemetry to Cohere. Only manually exported, Ed25519-signed support bundles are visible in this Account Wiki.</p>
+          </div>`;
+      }
+      const series = structured.usage_series || [];
+      const targetWau = series.length ? series[series.length - 1].target_wau : 300;
+      const curDay = opp.current_day || (series.length ? series[series.length - 1].day : 75);
       const ucs = opp.use_cases || [];
       return `
         <div class="card" style="margin-top:14px;">
-          <h4 style="margin:0 0 8px;">12-Week Adoption Trajectory vs. 300 WAU Day-90 Target</h4>
-          ${renderAdoptionChartSvg(structured.usage_series || [])}
-          <h4 style="margin:16px 0 8px;">Current WAU by Use Case (Day 75)</h4>
+          <h4 style="margin:0 0 8px;">12-Week Adoption Trajectory vs. ${targetWau} WAU Day-90 Target</h4>
+          ${renderAdoptionChartSvg(series)}
+          <h4 style="margin:16px 0 8px;">Current WAU by Use Case (Day ${curDay})</h4>
           <div class="grid-3">
             ${ucs.map((uc) => {
               const pct = Math.min(100, Math.round((uc.current_wau / uc.target_users) * 100));
