@@ -212,7 +212,7 @@
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        title: `Escalation: ${item.question.slice(0, 90)}`,
+        title: `Escalation: ${item.question}`,
         summary: item.answer,
         severity: "P2",
         log_excerpts: item.log_excerpts || [],

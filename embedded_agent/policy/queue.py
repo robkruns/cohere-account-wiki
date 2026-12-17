@@ -107,6 +107,8 @@ class ApprovalQueue:
             "redacted_log_excerpts": list(log_excerpts or []),
         }
         redacted_payload, redaction_report = self.redactor.redact_payload(raw_payload)
+        if len(redacted_payload.get("title", "")) > 110:
+            redacted_payload["title"] = redacted_payload["title"][:107].rstrip() + "..."
         redacted_payload["redaction_report"] = redaction_report
 
         record: Dict[str, Any] = {
