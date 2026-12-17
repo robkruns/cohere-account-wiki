@@ -1,4 +1,4 @@
-.PHONY: demo build-wiki build-docpacks agent-aldervane agent-northgate agent-halberd mcp test
+.PHONY: demo build-wiki build-docpacks agent-aldervane agent-northgate agent-halberd mcp test test-ui
 
 PYTHON ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -33,4 +33,7 @@ mcp: .venv
 	$(PYTHON) -m app.account_wiki.mcp_server
 
 test: .venv
-	$(PYTHON) -m pytest -v
+	$(PYTHON) -m pytest -v --ignore=tests/test_ui_playwright.py
+
+test-ui: .venv
+	$(PYTHON) -m pytest -v tests/test_ui_playwright.py

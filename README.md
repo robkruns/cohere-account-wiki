@@ -4,7 +4,17 @@ A multi-customer **Hybrid Support Architecture** and **Account Wiki** demo showi
 
 - **One Embedded Support Agent codebase (`embedded_agent/`)** runs identically inside every customer's environment; only `deployments/<customer>/profile.yaml` changes.
 - **Customer-controlled policy gate** enforces allowed/blocked data categories, automatic redaction before queueing, admin approval queues, append-only audit logs, and fail-closed air-gap isolation.
-- **Cohere Account Wiki (`app/`)** enforces tier-aware visibility, provenance tagging (`cohere_internal`, `auto_telemetry`, `customer_approved`, `air_gapped_bundle`, `human_bypass`), cryptographic Ed25519 `.bundle` verification, a Support Engineer Console, side-by-side Tier Comparison, Deployment Briefs, Friction Digests, and an MCP stdio server.
+- **Two top-level modes in the web UI (`/`):**
+  - **The Proposal (`#proposal`, default):** customer-agnostic executive overview with a sticky table of contents covering the problem, scope, Account Wiki operating loop diagram, hybrid support tier table, interactive platform architecture diagram with Simulate Flow toggle, Cohere RAG & MCP architecture, directional improvements, and a direct CTA into the demo.
+  - **Demo Environment (`#demo/<customer>/<tab>`):** interactive 3-customer sandbox with customer switcher, visibility badges, KPI cards, compact API/Demo mode controls, and 8 tabs:
+    1. **Ask the Account**
+    2. **Wiki Pages (7)** — including each customer's own **Product Deployment Architecture** diagram under *Deployment & Architecture*
+    3. **Deployment Brief**
+    4. **Friction Digest**
+    5. **Support Console**
+    6. **Bundle Import**
+    7. **Tier Comparison** (data-only side-by-side comparison of what Cohere can and cannot see)
+    8. **MCP & Agent Access** (stdio MCP configuration and tool reference)
 
 ---
 
@@ -121,19 +131,22 @@ make mcp
 
 Exposes 4 tier-aware MCP tools (`ask_account`, `get_wiki_page`, `get_deployment_brief`, `get_friction_digest`) with an optional `customer` argument (`aldervane`, `northgate`, `halberd`).
 
-### 6. Run the automated test suite
+### 6. Run the automated test suites
 
 ```bash
-make test
+make test       # 10 unit & integration tests (backend, policy gate, crypto, MCP)
+make test-ui    # Playwright headless Chromium UI & SVG bounding-box overflow tests + screenshots
 ```
 
-Runs all 10 tests across `tests/test_account_wiki.py` and `tests/test_hybrid_support.py`, including:
+`make test` runs all 10 backend tests across `tests/test_account_wiki.py` and `tests/test_hybrid_support.py`, including:
 - **Air-gapped isolation proof** (monkeypatches `socket` and `httpx` to fail on any outbound network call)
 - **Redaction, approval queue edit/reject/approve, and SHA-256 audit log tests**
 - **Ed25519 signed `.bundle` export, verification, ingestion, and tamper rejection**
 - **Connected / Sovereign / Air-gapped tier visibility & Bypass case creation**
 - **Versioned doc-pack drift detection (`2.3` / `2.4` vs `2.5`)**
 - **Existing Account Wiki Ask, 7 Wiki Pages, Deployment Brief, Friction Digest, and MCP stdio tests**
+
+`make test-ui` runs `tests/test_ui_playwright.py` (requires `playwright` + Chromium installed in `.venv`) to verify default Proposal mode, all 7 Proposal sections, all 8 Demo tabs across all 3 customers, SVG text-in-box and viewBox bounds, and regenerates screenshots in `docs/screenshots/`.
 
 ---
 
@@ -171,20 +184,19 @@ Then set `EMBEDDED_USE_LOCAL_LLM=1`, `VLLM_BASE_URL=http://127.0.0.1:8000/v1`, a
 
 ## Two-Minute Demo Script
 
-1. **0:00–0:25 — Side-by-Side Tier Comparison (`http://127.0.0.1:8001` → Tab 6: Tier Comparison)**
-   - Show the three customers (`Northgate Mutual [Connected]`, `Aldervane Therapeutics [Sovereign]`, `Halberd Defense Systems [Air-Gapped]`) and the two-boundary architecture diagram.
-   - Switch between customers in the top bar and point out the **Visibility Badge** and KPIs (e.g., Northgate shows live 12-week WAU; Halberd shows **No Telemetry — Air-gapped: zero egress**).
+1. **0:00–0:35 — The Proposal (`http://127.0.0.1:8001` — loads on `#proposal`)**
+   - Walk through **1. The problem** and **3. The concept** (the Account Wiki operating loop diagram).
+   - Scroll to **4. Hybrid support**, click **Sovereign tier example** on the **Simulate Flow** toggle to highlight how the customer-controlled approval gate separates customer and Cohere boundaries, then scroll to **7. See it working** and click **Open Demo Environment (Aldervane · Sovereign) →**.
 
-2. **0:25–1:00 — Sovereign Support & Approval Gate (`http://127.0.0.1:8101` — Aldervane)**
-   - Ask: *"Why is SharePoint eTMF sync timing out?"*
-   - Show local citations (`local_logs/connector.log:L...`, `north-2.4/sharepoint_connector.md:L...`) and the **North 2.4 vs 2.5 version drift notice**.
-   - Click **Draft Escalation**, inspect the **Approval Queue** (notice emails, IPs, internal hostnames, and `ALD-409-protocol` are automatically redacted), click **Approve & Send to Cohere**, and check the **Audit Log** SHA-256 entry.
-   - Switch back to `http://127.0.0.1:8001` → **Tab 7: Support Console** to see the approved escalation appear with `provenance: customer_approved`.
+2. **0:35–1:05 — Account Wiki & Sovereign Support (`#demo/aldervane/ask` & `http://127.0.0.1:8101`)**
+   - Show Aldervane's cited Account Wiki (**Tab 1: Ask**, **Tab 2: Wiki Pages → Deployment & Architecture** for Aldervane's own Dual-Region VPC diagram, and **Tab 7: Tier Comparison** to compare Connected / Sovereign / Air-Gapped visibility).
+   - Open Aldervane's Embedded Agent (`:8101`), ask *"Why is SharePoint eTMF sync timing out?"*, inspect local citations and the **North 2.4 vs 2.5 drift notice**, then click **Draft Escalation** → **Approve & Send to Cohere** and view the SHA-256 audit entry.
+   - Return to `http://127.0.0.1:8001` → **Tab 5: Support Console** to see the approved escalation arrive with `provenance: customer_approved`.
 
-3. **1:00–1:40 — Air-Gapped Enclave & Signed Bundle (`http://127.0.0.1:8103` — Halberd)**
-   - Ask: *"Why are we seeing CUDA OOM in inference.log?"* — answered 100% locally from `north-2.3.tar` + local logs with a `2.3` vs `2.5` drift warning.
+3. **1:05–1:40 — Air-Gapped Enclave & Signed Bundle (`http://127.0.0.1:8103` — Halberd)**
+   - Ask *"Why are we seeing CUDA OOM in inference.log?"* — answered 100% locally from `north-2.3.tar` + local logs with a `2.3` vs `2.5` drift warning.
    - Draft an escalation and click **Export Signed `.bundle`** (network send is disabled and fail-closed).
-   - Back on `http://127.0.0.1:8001` → **Tab 8: Bundle Import**, click **Import Halberd Sample Signed Bundle** to verify the Ed25519 signature and ingest it into Halberd's Account Wiki, then click **Test Tampered Bundle (Should Reject)** to prove cryptographic integrity enforcement.
+   - Back on `http://127.0.0.1:8001` → **Tab 6: Bundle Import**, click **Import Halberd Sample Signed Bundle** to verify the Ed25519 signature and ingest it into Halberd's Account Wiki, then click **Test Tampered Bundle (Should Reject)** to prove cryptographic integrity enforcement.
 
 4. **1:40–2:00 — Bypass to Human Support (Any Tier)**
-   - From any Embedded Agent UI, click **Skip AI — Talk to Human Support** (or use **Tab 7: Support Console**), submit a case, and show it immediately in the Support Engineer Console alongside the customer's Account Wiki visibility badge.
+   - From any Embedded Agent UI, click **Skip AI — Talk to Human Support** (or use **Tab 5: Support Console**), submit a case, and show it immediately in the Support Engineer Console alongside the customer's Account Wiki visibility badge.

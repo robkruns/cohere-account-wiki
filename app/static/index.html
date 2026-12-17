@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <link rel="icon" href="data:," />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cohere Account Wiki — Hybrid Support Architecture Demo</title>
+  <title>Cohere Account Wiki — Proposal &amp; Hybrid Support Demo</title>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js" integrity="sha384-EOXBFmc3gx5mb+vn0vPvvGqACToJD24hhacX5Yx+8NUUQrHIle/Qi5Bg9o3zKwW2" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
   <style>
     :root {
@@ -21,11 +21,15 @@
       --amber: #f5b951;
       --amber-dim: rgba(245, 185, 81, 0.14);
       --red: #f87171;
+      --coral: #ff7b72;
+      --coral-dim: rgba(255, 123, 114, 0.12);
       --purple: #b392f0;
       --radius: 10px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
@@ -39,7 +43,7 @@
       padding: 14px 24px;
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 30;
     }
     .header-top {
       display: flex;
@@ -59,16 +63,54 @@
     }
     .brand h1 { margin: 0; font-size: 17px; font-weight: 700; }
     .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .mode-switch {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .mode-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 7px 15px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-btn:hover { color: var(--text); border-color: transparent; }
+    .mode-btn.active {
+      background: var(--blue-dim);
+      color: var(--blue);
+      border-color: rgba(88, 166, 255, 0.45);
+    }
+    .demo-controls-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+    .demo-controls-bar.visible { display: flex; }
     .key-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
       padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
       border: 1px solid var(--border);
     }
-    .badge.live { background: var(--accent-dim); color: var(--accent); border-color: rgba(57,211,153,0.4); }
-    .badge.demo { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,185,81,0.4); }
-    .badge.blue { background: var(--blue-dim); color: var(--blue); border-color: rgba(88,166,255,0.4); }
+    .badge.live, .badge.badge-live { background: var(--accent-dim); color: var(--accent); border-color: rgba(57,211,153,0.4); }
+    .badge.demo, .badge.badge-demo { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,185,81,0.4); }
+    .badge.blue, .badge.badge-blue { background: var(--blue-dim); color: var(--blue); border-color: rgba(88,166,255,0.4); }
     .badge.warn { background: var(--amber-dim); color: var(--amber); border-color: rgba(245,185,81,0.4); }
+    .badge.badge-coral { background: var(--coral-dim); color: var(--coral); border-color: rgba(255,123,114,0.45); }
     input[type="password"], input[type="text"], textarea, select {
       background: var(--bg);
       color: var(--text);
@@ -105,8 +147,9 @@
     }
     .card h2, .card h3 { margin: 0 0 8px; font-size: 16px; }
     .card h4 { margin: 12px 0 6px; font-size: 14px; color: var(--blue); }
-    .muted { color: var(--muted); font-size: 13px; }
+    .muted, .subtitle { color: var(--muted); font-size: 13px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .pill {
       display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px;
@@ -116,6 +159,71 @@
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; background: var(--surface-2); }
     code { font-family: var(--mono); font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; color: var(--blue); }
+
+    /* Proposal mode layout */
+    .proposal-layout {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .proposal-layout { grid-template-columns: 1fr; }
+      .proposal-toc { position: static !important; }
+    }
+    .proposal-toc {
+      position: sticky;
+      top: 84px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .proposal-toc-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .proposal-toc a {
+      display: block;
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      line-height: 1.35;
+      margin-bottom: 2px;
+    }
+    .proposal-toc a:hover, .proposal-toc a.active {
+      background: var(--blue-dim);
+      color: var(--blue);
+    }
+    .proposal-content { min-width: 0; }
+    .proposal-section { scroll-margin-top: 84px; }
+    .proposal-section h2 {
+      font-size: 20px;
+      margin: 0 0 8px;
+      color: var(--text);
+    }
+    .proposal-lead {
+      font-size: 14.5px;
+      color: var(--muted);
+      margin: 0 0 14px;
+      max-width: 78ch;
+    }
+    .proposal-list {
+      margin: 0;
+      padding-left: 20px;
+      font-size: 14px;
+    }
+    .proposal-list li { margin-bottom: 8px; }
+    .proposal-cta {
+      background: linear-gradient(135deg, rgba(57,211,153,0.12), rgba(88,166,255,0.10));
+      border: 1px solid rgba(57,211,153,0.35);
+    }
 
     /* Account Wiki styles */
     .aw-hero {
@@ -184,24 +292,35 @@
     <div class="brand">
       <div class="brand-logo">AW</div>
       <div>
-        <h1>Cohere Account Wiki — Hybrid Support &amp; Tier Visibility</h1>
-        <p>Northgate (Connected) · Aldervane (Sovereign) · Halberd (Air-Gapped) · Embed + Rerank + Command + Qdrant + MCP</p>
+        <h1>Cohere Account Wiki</h1>
+        <p>Cited Account Memory &amp; Hybrid Support Architecture</p>
       </div>
     </div>
-    <div class="key-bar">
+    <nav class="mode-switch" role="tablist" aria-label="Application mode">
+      <button id="modeBtnProposal" type="button" role="tab" aria-selected="true" class="mode-btn active" onclick="window.setAppMode('proposal')">The Proposal</button>
+      <button id="modeBtnDemo" type="button" role="tab" aria-selected="false" class="mode-btn" onclick="window.setAppMode('demo')">Demo Environment</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div id="demoControlsBar" class="demo-controls-bar" aria-label="Demo runtime settings">
+    <div class="row" style="gap:8px;">
       <span id="modeBadge" class="badge demo">Demo Mode</span>
+      <span class="muted" style="font-size:12px;">Interactive sandbox with 3 fictional customers</span>
+    </div>
+    <div class="key-bar">
       <input id="apiKeyInput" type="password" placeholder="Optional COHERE_API_KEY (Live mode)" style="width: 240px;" />
       <button class="small" onclick="saveKey()">Use Key</button>
       <label class="muted" style="display:flex;align-items:center;gap:4px;cursor:pointer;">
         <input id="forceDemoToggle" type="checkbox" onchange="onForceDemoChange()" /> Force Demo
       </label>
+      <a href="#proposal/hybrid-support" onclick="window.openProposalSection('hybrid-support'); return false;" style="font-size:12.5px; color:var(--blue); text-decoration:none; margin-left:6px;">How this works ↗</a>
     </div>
   </div>
-</header>
 
-<main>
   <div id="accountWikiRoot">
-    <div class="card">Loading Aldervane Therapeutics Account Wiki...</div>
+    <div class="card">Loading Cohere Account Wiki...</div>
   </div>
 </main>
 
@@ -225,6 +344,7 @@
   function saveKey() {
     state.apiKey = document.getElementById("apiKeyInput").value.trim();
     localStorage.setItem("cohere_api_key", state.apiKey);
+    sessionStorage.setItem("cohere_api_key", state.apiKey);
     refreshStatus().then(() => {
       if (window.initAccountWiki) window.initAccountWiki();
     });
@@ -248,6 +368,7 @@
 
   if (state.apiKey) {
     document.getElementById("apiKeyInput").value = state.apiKey;
+    sessionStorage.setItem("cohere_api_key", state.apiKey);
   }
   refreshStatus();
 </script>
