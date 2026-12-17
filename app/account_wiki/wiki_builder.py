@@ -411,6 +411,7 @@ class AccountWikiBuilder:
             try:
                 cached = json.loads(cache_file.read_text(encoding="utf-8"))
                 if cached.get("corpus_hash") == stats["corpus_hash"] and cached.get("mode") == desired_mode:
+                    cached["structured"] = self.get_structured_data()
                     return cached
             except Exception:
                 pass
