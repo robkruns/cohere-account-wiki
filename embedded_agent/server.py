@@ -33,7 +33,7 @@ class ChatRequest(BaseModel):
 class DraftEscalationRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=300)
     summary: str = Field(..., min_length=2, max_length=4000)
-    category: str = "escalations"
+    category: Optional[str] = None
     severity: str = "P2"
     log_excerpts: List[str] = Field(default_factory=list)
     question: str = ""
@@ -157,17 +157,21 @@ def create_embedded_agent_app(
 
     @agent_app.post("/api/escalations/draft")
     def draft_escalation(req: DraftEscalationRequest) -> Dict[str, Any]:
-        item = queue.draft_item(
-            title=req.title,
-            summary=req.summary,
-            category=req.category,
-            severity=req.severity,
-            log_excerpts=req.log_excerpts,
-            question=req.question,
-            agent_answer=req.agent_answer,
-            auto_send_if_connected=True,
-        )
-        return item
+        default_cat = profile.allowed_data_categories[0] if profile.allowed_data_categories else "escalations"
+        try:
+            item = queue.draft_item(
+                title=req.title,
+                summary=req.summary,
+                category=req.category or default_cat,
+                severity=req.severity,
+                log_excerpts=req.log_excerpts,
+                question=req.question,
+                agent_answer=req.agent_answer,
+                auto_send_if_connected=True,
+            )
+            return item
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
 
     @agent_app.get("/api/queue")
     def list_queue() -> Dict[str, Any]:
@@ -199,7 +203,7 @@ def create_embedded_agent_app(
                 actor=req.actor,
                 http_client=cohere_http_client,
             )
-        except AirGapViolationError as exc:
+        except (AirGapViolationError, PermissionError) as exc:
             raise HTTPException(status_code=403, detail=str(exc))
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))

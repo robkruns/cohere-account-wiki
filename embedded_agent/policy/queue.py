@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -36,6 +37,19 @@ class ApprovalQueue:
         base = state_dir or (REPO_ROOT / ".embedded_agent_state" / profile.customer_id)
         base.mkdir(parents=True, exist_ok=True)
         self.queue_path = base / "queue.json"
+        self._lock = threading.RLock()
+
+    def _assert_category_allowed(self, category: str) -> None:
+        cat = (category or "").strip()
+        if cat in self.profile.blocked_data_categories:
+            raise PermissionError(
+                f"Category '{cat}' is blocked by {self.profile.customer_name}'s sharing policy ({self.profile.tier})."
+            )
+        if self.profile.allowed_data_categories and cat not in self.profile.allowed_data_categories:
+            raise PermissionError(
+                f"Category '{cat}' is not in {self.profile.customer_name}'s allowed_data_categories "
+                f"({self.profile.allowed_data_categories})."
+            )
 
     def _load(self) -> List[Dict[str, Any]]:
         if not self.queue_path.exists():
@@ -70,6 +84,7 @@ class ApprovalQueue:
         auto_send_if_connected: bool = True,
     ) -> Dict[str, Any]:
         """Apply policy redaction before queuing an escalation or health summary."""
+        self._assert_category_allowed(category)
         item_id = f"ESC-{self.profile.customer_id[:3].upper()}-{uuid.uuid4().hex[:6].upper()}"
         raw_payload = {
             "item_id": item_id,
@@ -104,9 +119,10 @@ class ApprovalQueue:
             "delivery": None,
         }
 
-        items = self._load()
-        items.append(record)
-        self._save(items)
+        with self._lock:
+            items = self._load()
+            items.append(record)
+            self._save(items)
 
         # Connected tier can automatically sync allowed items without blocking on manual review
         if self.profile.is_connected and auto_send_if_connected:
@@ -118,12 +134,13 @@ class ApprovalQueue:
         return record
 
     def _replace(self, updated: Dict[str, Any]) -> None:
-        items = self._load()
-        for i, it in enumerate(items):
-            if it["item_id"] == updated["item_id"]:
-                items[i] = updated
-                break
-        self._save(items)
+        with self._lock:
+            items = self._load()
+            for i, it in enumerate(items):
+                if it["item_id"] == updated["item_id"]:
+                    items[i] = updated
+                    break
+            self._save(items)
 
     def edit_item(
         self,
@@ -225,6 +242,8 @@ class ApprovalQueue:
         item = self.get_item(item_id)
         if not item:
             raise KeyError(f"Queue item '{item_id}' not found.")
+
+        self._assert_category_allowed(str(item["payload"].get("category") or ""))
 
         target_base = cohere_url_override or self.profile.cohere_wiki_url or ""
         target_url = f"{target_base.rstrip('/')}/api/account-wiki/ingest-approved"
