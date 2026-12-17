@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -100,10 +101,12 @@ def build_visibility_summary(
     return {
         "customer_id": profile.customer_id,
         "customer_name": profile.customer_name,
+        "account_name": profile.customer_name,
         "tier": profile.tier,
         "environment": profile.environment,
         "north_version": profile.north_version,
-        "model_backend": f"{profile.model_backend.provider}:{profile.model_backend.model_id}",
+        "model_backend": profile.model_backend.provider,
+        "model_id": profile.model_backend.model_id,
         "model_license": profile.model_backend.license,
         "bypass_enabled": profile.bypass_enabled,
         "approver_role": profile.approver_role,
@@ -113,8 +116,11 @@ def build_visibility_summary(
         "last_received": last_received,
         "cohere_can_see": can_see,
         "cohere_cannot_see": cannot_see,
+        "cohere_sees": can_see,
+        "stays_local": cannot_see,
         "data_path": data_path,
         "ingested_external_items": len(items),
+        "external_items_ingested": len(items),
     }
 
 
@@ -125,6 +131,7 @@ class SupportCaseStore:
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cases_file = self.cache_dir / "support_cases.json"
+        self._lock = threading.RLock()
         self._ensure_seeded()
 
     def _ensure_seeded(self) -> None:
@@ -175,8 +182,9 @@ class SupportCaseStore:
         self.cases_file.write_text(json.dumps(seeded, indent=2), encoding="utf-8")
 
     def list_cases(self, customer_id: Optional[str] = None) -> List[Dict[str, Any]]:
-        self._ensure_seeded()
-        cases: List[Dict[str, Any]] = json.loads(self.cases_file.read_text(encoding="utf-8"))
+        with self._lock:
+            self._ensure_seeded()
+            cases: List[Dict[str, Any]] = json.loads(self.cases_file.read_text(encoding="utf-8"))
         if customer_id:
             cases = [c for c in cases if c.get("customer_id") == customer_id]
         return list(reversed(cases))
@@ -195,26 +203,27 @@ class SupportCaseStore:
         severity: str = "P2",
         approved_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        self._ensure_seeded()
-        cases: List[Dict[str, Any]] = json.loads(self.cases_file.read_text(encoding="utf-8"))
-        case = {
-            "case_id": f"CASE-{uuid.uuid4().hex[:6].upper()}",
-            "customer_id": customer_id,
-            "customer_name": customer_name,
-            "tier": tier,
-            "origin": origin,
-            "provenance": provenance,
-            "severity": severity,
-            "status": "Open",
-            "reporter": reporter,
-            "subject": subject,
-            "description": description,
-            "approved_context": approved_context or {},
-            "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        }
-        cases.append(case)
-        self.cases_file.write_text(json.dumps(cases, indent=2), encoding="utf-8")
-        return case
+        with self._lock:
+            self._ensure_seeded()
+            cases: List[Dict[str, Any]] = json.loads(self.cases_file.read_text(encoding="utf-8"))
+            case = {
+                "case_id": f"CASE-{uuid.uuid4().hex[:6].upper()}",
+                "customer_id": customer_id,
+                "customer_name": customer_name,
+                "tier": tier,
+                "origin": origin,
+                "provenance": provenance,
+                "severity": severity,
+                "status": "Open",
+                "reporter": reporter,
+                "subject": subject,
+                "description": description,
+                "approved_context": approved_context or {},
+                "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+            cases.append(case)
+            self.cases_file.write_text(json.dumps(cases, indent=2), encoding="utf-8")
+            return case
 
 
 def load_all_profiles() -> Dict[str, DeploymentProfile]:
