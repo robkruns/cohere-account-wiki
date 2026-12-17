@@ -617,6 +617,147 @@
     `;
   }
 
+  function renderArchitectureView() {
+    const hybridDiagram =
+      (wikiState.customersData && wikiState.customersData.hybrid_architecture_diagram) ||
+      (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams && wikiState.wikiData.structured.diagrams.hybrid_architecture) ||
+      "";
+    const pipelineDiagram =
+      (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams && wikiState.wikiData.structured.diagrams.pipeline) ||
+      "";
+    const customers = (wikiState.customersData && wikiState.customersData.customers) || [];
+
+    const flowCards = [
+      {
+        title: "Connected Tier Flow (Northgate Mutual)",
+        badge: "live",
+        badgeText: "Auto Sync · :8102",
+        steps: [
+          "Product user asks the Embedded Agent (`:8102`) — runs Cohere API (`command-a-03-2025`) or local RAG over North `2.5` doc pack + local logs.",
+          "Policy Gate (`PolicyRedactor`) strips emails, tokens, and secrets before telemetry or drafts leave the Hosted Model Vault.",
+          "Usage metrics, redacted diagnostic logs, and support tickets automatically sync into Cohere's Account Wiki (`auto_telemetry` provenance).",
+        ],
+      },
+      {
+        title: "Sovereign Tier Flow (Aldervane Therapeutics)",
+        badge: "demo",
+        badgeText: "Approval Queue · :8101",
+        steps: [
+          "Product user asks the Embedded Agent (`:8101`) inside `eu-central-1` VPC — local Ollama/vLLM (`command-r7b`) or deterministic RAG over North `2.4` doc pack + local logs.",
+          "Draft Escalation runs `PolicyRedactor` (names, emails, hostnames, IPs, clinical docs, custom terms) and stages the bundle in the Admin Approval Queue.",
+          "Customer Admin previews/edits and clicks Approve & Send — writes a SHA-256 JSONL audit entry and delivers only approved context (`customer_approved` provenance).",
+        ],
+      },
+      {
+        title: "Air-Gapped Tier Flow (Halberd Defense)",
+        badge: "blue",
+        badgeText: "Zero Egress · :8103",
+        steps: [
+          "Embedded Agent (`:8103`) runs inside the SCIF enclave with North `2.3` doc pack + local vLLM/RAG; `assert_network_allowed` fails closed (`AirGapViolationError` / HTTP 403) on any outbound call.",
+          "ISSO reviews the redacted escalation in the Approval Queue and exports an offline Ed25519 + SHA-256 signed `.bundle` file.",
+          "Bundle is transferred out-of-band and uploaded on the Bundle Import tab — Account Wiki verifies the Ed25519 signature against `public.pem` and rejects any 1-byte tamper (`air_gapped_bundle` provenance).",
+        ],
+      },
+      {
+        title: "Human Bypass Flow (Any Tier)",
+        badge: "warn",
+        badgeText: "Direct to Human",
+        steps: [
+          "From any Embedded Agent (`:8101`, `:8102`, `:8103`) or the Support Console tab, any user can click **Bypass** to skip the AI agent completely.",
+          "Opens a standard Support Case (`origin: bypass`, `provenance: human_bypass`) routed directly to a Cohere Support Engineer.",
+          "Support Console displays the case alongside the customer's tier-allowed Account Wiki context, provenance badges, and approved/imported diagnostics.",
+        ],
+      },
+    ];
+
+    const stackRows = [
+      ["API & Multi-Service Runtime", "FastAPI, Uvicorn, Pydantic, HTTPX", "app/main.py, embedded_agent/server.py", "Serves Account Wiki (:8001) and one config-driven Embedded Agent codebase across :8101, :8102, :8103."],
+      ["Vector Search & Retrieval", "Qdrant (in-memory/local), NumPy", "app/account_wiki/ingest.py, rag.py, embedded_agent/retrieval.py", "Per-customer Qdrant collections tagged with tier & provenance; local docpack + log-line retrieval inside customer boundary."],
+      ["Cloud & Local Models", "Cohere SDK (Command A, Embed v5, Rerank v5), Ollama, vLLM", "app/cohere_service.py, embedded_agent/llm.py", "Cohere API for Connected tier; local open-weight models (command-r7b, North-Mini-Code-1.0, qwen2.5:3b) + zero-network RAG fallback."],
+      ["Policy Gate & Redaction", "Regex + term redactor, category allow/block lists, RLock queue", "embedded_agent/policy/redactor.py, queue.py, network_guard.py", "Redacts PII/hostnames/IPs/tokens/docs before queueing; enforces allowed/blocked categories; fail-closed air-gap network guard."],
+      ["Cryptography & Audit", "Ed25519 (cryptography), SHA-256 JSONL audit log", "embedded_agent/policy/bundle.py, audit.py", "Signs offline .bundle exports with 0600 private keys isolated per agent; verifies against read-only public_keys; append-only audit trail."],
+      ["Versioned Doc Packs", "Tar archives (north-2.3 / 2.4 / 2.5.tar) + drift detector", "embedded_agent/docpack.py, docpacks/", "Matches embedded answers to installed North version and surfaces version drift notices against North 2.5."],
+      ["Agent Protocol (MCP)", "JSON-RPC stdio MCP server", "app/account_wiki/mcp_server.py", "Exposes ask_account, get_wiki_page, get_deployment_brief, and get_friction_digest to Devin, Claude, or North agents."],
+      ["Orchestration & Containers", "Makefile, Python launcher, Docker Compose", "Makefile, scripts/run_demo.py, docker-compose.yml", "Single-command make demo startup; isolated Compose volumes (public-keys :ro, halberd-private-keys, halberd-exports, halberd-sample-bundle)."],
+    ];
+
+    return `
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <div>
+            <h3 style="margin:0 0 2px;">Hybrid Support &amp; Account Wiki Architecture</h3>
+            <p class="muted" style="margin:0;">Two trust boundaries: one config-driven Embedded Support Agent inside the customer environment, and a tier-aware Cohere Account Wiki &amp; Support Console in Cohere Cloud.</p>
+          </div>
+          <span class="badge blue">4 Services · 3 Sharing Tiers · 1 Agent Codebase</span>
+        </div>
+        <div class="mermaid">${esc(hybridDiagram)}</div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Data &amp; Escalation Flows by Tier</h3>
+        <div class="grid-2">
+          ${flowCards.map((fc) => `
+            <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+              <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+                <strong style="font-size:14px;">${esc(fc.title)}</strong>
+                <span class="badge ${fc.badge}">${esc(fc.badgeText)}</span>
+              </div>
+              <ol style="margin:0; padding-left:18px; font-size:12.5px; color:var(--text);">
+                ${fc.steps.map((s) => `<li style="margin-bottom:6px;">${esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>")}</li>`).join("")}
+              </ol>
+            </div>`).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 4px;">Account Wiki RAG, Provenance &amp; Serving Pipeline</h3>
+        <p class="muted" style="margin:0 0 10px;">Tier-filtered ingestion into per-customer Qdrant collections, Cohere Embed + Rerank + Command synthesis with inline citations, and multi-channel serving (Web UI, REST API, MCP).</p>
+        <div class="mermaid">${esc(pipelineDiagram)}</div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Technology Stack &amp; Component Map</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Layer</th><th>Technologies</th><th>Key Files</th><th>Role in Architecture</th></tr>
+            </thead>
+            <tbody>
+              ${stackRows.map(([layer, tech, files, role]) => `
+                <tr>
+                  <td><strong>${esc(layer)}</strong></td>
+                  <td>${esc(tech)}</td>
+                  <td><code>${esc(files)}</code></td>
+                  <td style="font-size:12.5px;">${esc(role)}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Live Service Topology &amp; Endpoints</h3>
+        <div class="grid-2">
+          <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+            <div class="row" style="justify-content:space-between;">
+              <strong>Cohere Account Wiki &amp; Support Console</strong>
+              <span class="badge live">:8001</span>
+            </div>
+            <div class="muted" style="margin-top:4px;"><code>app.main:app</code> · Per-customer Qdrant, Bundle Import verifier, Support Console, MCP server</div>
+          </div>
+          ${customers.map((c) => `
+            <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+              <div class="row" style="justify-content:space-between;">
+                <strong>${esc(c.account_name)} Agent</strong>
+                <a href="http://127.0.0.1:${c.agent_port}" target="_blank" rel="noopener" class="badge ${tierBadgeClass(c.tier)}" style="text-decoration:none;">:${c.agent_port} · ${esc(tierLabel(c.tier))} ↗</a>
+              </div>
+              <div class="muted" style="margin-top:4px;">Profile: <code>deployments/${esc(c.customer_id)}/profile.yaml</code> · North <code>${esc(c.north_version)}</code> · Model: <code>${esc(c.model_backend)}:${esc(c.model_id)}</code></div>
+            </div>`).join("")}
+        </div>
+      </div>
+    `;
+  }
+
   function renderTierComparisonView() {
     const data = wikiState.customersData || { customers: [], hybrid_architecture_diagram: "" };
     const cards = (data.customers || []).map((c) => `
@@ -734,6 +875,7 @@
     else if (wikiState.activeView === "tiers") bodyHtml = renderTierComparisonView();
     else if (wikiState.activeView === "console") bodyHtml = renderSupportConsoleView();
     else if (wikiState.activeView === "bundle") bodyHtml = renderBundleImportView();
+    else if (wikiState.activeView === "architecture") bodyHtml = renderArchitectureView();
 
     const custSwitcher = customers.map((c) => `
       <button type="button" class="small ${c.customer_id === wikiState.customer ? "primary" : ""}" onclick="window.selectCustomer('${esc(c.customer_id)}')">
@@ -789,6 +931,7 @@
         <button type="button" class="${wikiState.activeView === "tiers" ? "active" : ""}" onclick="window.switchWikiView('tiers')">6. Tier Comparison</button>
         <button type="button" class="${wikiState.activeView === "console" ? "active" : ""}" onclick="window.switchWikiView('console')">7. Support Console (${(wikiState.casesData || []).length})</button>
         <button type="button" class="${wikiState.activeView === "bundle" ? "active" : ""}" onclick="window.switchWikiView('bundle')">8. Bundle Import</button>
+        <button type="button" class="${wikiState.activeView === "architecture" ? "active" : ""}" onclick="window.switchWikiView('architecture')">9. Architecture</button>
       </div>
 
       ${bodyHtml}
