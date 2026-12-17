@@ -1,8 +1,42 @@
-/* Account Wiki ('DeepWiki for Customer Accounts') — Aldervane Therapeutics Demo UI */
+/* Account Wiki ('DeepWiki for Customer Accounts') — Proposal & Demo Environment UI */
 (function () {
   "use strict";
 
+  const VALID_CUSTOMERS = ["aldervane", "northgate", "halberd"];
+  const VALID_DEMO_TABS = ["ask", "wiki", "brief", "digest", "console", "bundle", "tiers", "mcp"];
+  const PROPOSAL_SECTIONS = [
+    { id: "problem", label: "1. The problem" },
+    { id: "scope", label: "2. Scope" },
+    { id: "concept", label: "3. Account Wiki concept" },
+    { id: "hybrid-support", label: "4. Hybrid support" },
+    { id: "how-it-runs", label: "5. How it runs on Cohere" },
+    { id: "what-it-improves", label: "6. What it improves" },
+    { id: "see-it-working", label: "7. See it working" },
+  ];
+
+  const PROPOSAL_PIPELINE_MERMAID = `flowchart LR
+    subgraph Sources["Tier-Allowed Account Corpus"]
+        S1["CRM & Presales"]
+        S2["Slack & Calls"]
+        S3["Jira & Support Tickets"]
+        S4["Usage & Logs (Policy-Gated)"]
+        S5["FDE Skills & Approved Bundles"]
+    end
+
+    Sources --> Ingest["1. Ingest & Chunk\\n(tier, provenance, file, date)"]
+    Ingest --> Embed["2. Cohere Embed\\n(embed-v5.0-fast)"]
+    Embed --> Store[("3. Per-Customer Qdrant\\nVector Collections")]
+    Query["Human / Agent Query"] --> EmbedQ["Cohere Embed\\n(search_query)"]
+    EmbedQ --> Store
+    Store --> Rerank["4. Cohere Rerank\\n(rerank-v5.0-fast)"]
+    Rerank --> Gen["5. Cohere Command\\n(command-a-03-2025 + Citations)"]
+    Gen --> Wiki["Wiki Builder\\n(7 Cited Pages)"]
+    Gen --> UI["Web UI & Console\\n(Ask, Brief, Digest, Cases)"]
+    Gen --> MCP["MCP Server\\n(Devin / Claude / North)"]`;
+
   let wikiState = {
+    appMode: "proposal",
+    proposalSection: "problem",
     initialized: false,
     customer: "aldervane",
     customersData: null,
@@ -19,6 +53,50 @@
     citationRegistry: {},
   };
 
+  function parseLocationHash() {
+    const raw = (window.location.hash || "").replace(/^#/, "").trim();
+    if (!raw || raw === "proposal" || raw.startsWith("proposal/")) {
+      const sec = raw.startsWith("proposal/") ? raw.slice("proposal/".length) : "problem";
+      const validSec = PROPOSAL_SECTIONS.some((s) => s.id === sec) ? sec : "problem";
+      return { appMode: "proposal", proposalSection: validSec };
+    }
+    if (raw === "demo" || raw.startsWith("demo/")) {
+      const parts = raw.split("/").filter(Boolean);
+      const cust = VALID_CUSTOMERS.includes(parts[1]) ? parts[1] : wikiState.customer || "aldervane";
+      const tab = VALID_DEMO_TABS.includes(parts[2]) ? parts[2] : "ask";
+      return { appMode: "demo", customer: cust, activeView: tab };
+    }
+    if (raw === "account-wiki") {
+      return { appMode: "demo", customer: "aldervane", activeView: "ask" };
+    }
+    return { appMode: "proposal", proposalSection: "problem" };
+  }
+
+  function updateHash(newHash) {
+    const normalized = newHash.startsWith("#") ? newHash : `#${newHash}`;
+    if (window.location.hash !== normalized) {
+      history.pushState(null, "", normalized);
+    }
+  }
+
+  function syncModeChrome() {
+    const isDemo = wikiState.appMode === "demo";
+    const btnProp = document.getElementById("modeBtnProposal");
+    const btnDemo = document.getElementById("modeBtnDemo");
+    const demoBar = document.getElementById("demoControlsBar");
+    if (btnProp) {
+      btnProp.classList.toggle("active", !isDemo);
+      btnProp.setAttribute("aria-selected", String(!isDemo));
+    }
+    if (btnDemo) {
+      btnDemo.classList.toggle("active", isDemo);
+      btnDemo.setAttribute("aria-selected", String(isDemo));
+    }
+    if (demoBar) {
+      demoBar.classList.toggle("visible", isDemo);
+    }
+  }
+
   function tierBadgeClass(tier) {
     if (tier === "connected") return "live";
     if (tier === "sovereign") return "demo";
@@ -34,7 +112,7 @@
 
   function wikiHeaders() {
     const h = { "Content-Type": "application/json" };
-    const k = sessionStorage.getItem("cohere_api_key");
+    const k = localStorage.getItem("cohere_api_key") || sessionStorage.getItem("cohere_api_key");
     if (k) h["X-Cohere-Api-Key"] = k;
     return h;
   }
@@ -216,7 +294,7 @@
 
   function renderLoopDiagramSvg() {
     return `
-      <svg viewBox="0 0 880 390" style="width:100%; height:auto; display:block; background:#0f1419; border:1px solid var(--border); border-radius:10px;">
+      <svg data-diagram="operating-loop" viewBox="0 0 960 430" style="width:100%; height:auto; display:block; background:#0f1419; border:1px solid var(--border); border-radius:10px;">
         <defs>
           <marker id="awArrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
             <path d="M0,0 L8,4 L0,8 z" fill="#39d399"/>
@@ -230,50 +308,50 @@
         </defs>
 
         <!-- Orbiting teams (Read & Write) -->
-        <rect x="28" y="34" width="188" height="72" rx="10" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
-        <text x="122" y="63" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Presales &amp; SAs</text>
-        <text x="122" y="83" text-anchor="middle" fill="#93a4b8" font-size="11">Discovery · Promises · VPC Spec</text>
+        <rect data-box="loop-presales" x="24" y="34" width="218" height="76" rx="10" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
+        <text data-label-for="loop-presales" x="133" y="64" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Presales &amp; SAs</text>
+        <text data-label-for="loop-presales" x="133" y="88" text-anchor="middle" fill="#93a4b8" font-size="12">Discovery · Promises · Spec</text>
 
-        <rect x="28" y="276" width="188" height="72" rx="10" fill="#171e26" stroke="#39d399" stroke-width="1.5"/>
-        <text x="122" y="305" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">FDE &amp; Services</text>
-        <text x="122" y="325" text-anchor="middle" fill="#93a4b8" font-size="11">Custom Skills · Audits · Jira</text>
+        <rect data-box="loop-fde" x="24" y="308" width="218" height="76" rx="10" fill="#171e26" stroke="#39d399" stroke-width="1.5"/>
+        <text data-label-for="loop-fde" x="133" y="338" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">FDE &amp; Services</text>
+        <text data-label-for="loop-fde" x="133" y="362" text-anchor="middle" fill="#93a4b8" font-size="12">Custom Skills · Audits · Jira</text>
 
-        <rect x="266" y="22" width="194" height="64" rx="10" fill="#171e26" stroke="#f2b84b" stroke-width="1.5"/>
-        <text x="363" y="49" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Customer Success</text>
-        <text x="363" y="68" text-anchor="middle" fill="#93a4b8" font-size="11">QBRs · WAU Adoption · Renewal</text>
+        <rect data-box="loop-cs" x="282" y="24" width="236" height="70" rx="10" fill="#171e26" stroke="#f2b84b" stroke-width="1.5"/>
+        <text data-label-for="loop-cs" x="400" y="53" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Customer Success</text>
+        <text data-label-for="loop-cs" x="400" y="76" text-anchor="middle" fill="#93a4b8" font-size="12">QBRs · Adoption · Renewal</text>
 
-        <rect x="266" y="300" width="194" height="64" rx="10" fill="#171e26" stroke="#ff7b72" stroke-width="1.5"/>
-        <text x="363" y="327" text-anchor="middle" fill="#e8eef5" font-size="13" font-weight="700">Support Engineering</text>
-        <text x="363" y="346" text-anchor="middle" fill="#93a4b8" font-size="11">P2 Escalations · Root Causes</text>
+        <rect data-box="loop-support" x="282" y="324" width="236" height="70" rx="10" fill="#171e26" stroke="#ff7b72" stroke-width="1.5"/>
+        <text data-label-for="loop-support" x="400" y="353" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Support Engineering</text>
+        <text data-label-for="loop-support" x="400" y="376" text-anchor="middle" fill="#93a4b8" font-size="12">Escalations · Root Causes</text>
 
         <!-- Center Hub: Account Wiki -->
-        <rect x="242" y="138" width="242" height="108" rx="14" fill="rgba(57,211,153,0.12)" stroke="#39d399" stroke-width="2.5"/>
-        <text x="363" y="172" text-anchor="middle" fill="#39d399" font-size="16" font-weight="800">ACCOUNT WIKI</text>
-        <text x="363" y="194" text-anchor="middle" fill="#e8eef5" font-size="12">Cohere Embed · Rerank · Command</text>
-        <text x="363" y="213" text-anchor="middle" fill="#93a4b8" font-size="11">Always-current · Cited · Web UI + MCP</text>
-        <text x="363" y="232" text-anchor="middle" fill="#93a4b8" font-size="10">Read &amp; Write by Humans + Agents</text>
+        <rect data-box="loop-hub" x="264" y="148" width="272" height="122" rx="14" fill="rgba(57,211,153,0.12)" stroke="#39d399" stroke-width="2.5"/>
+        <text data-label-for="loop-hub" x="400" y="182" text-anchor="middle" fill="#39d399" font-size="16" font-weight="800">ACCOUNT WIKI</text>
+        <text data-label-for="loop-hub" x="400" y="207" text-anchor="middle" fill="#e8eef5" font-size="13">Cohere Embed · Rerank · Command</text>
+        <text data-label-for="loop-hub" x="400" y="229" text-anchor="middle" fill="#93a4b8" font-size="12">Always current · Cited · Web UI + MCP</text>
+        <text data-label-for="loop-hub" x="400" y="251" text-anchor="middle" fill="#93a4b8" font-size="12">Read &amp; written by humans and agents</text>
 
-        <!-- Bidirectional Read/Write connectors -->
-        <line x1="216" y1="86" x2="262" y2="140" stroke="#58a6ff" stroke-width="2" marker-end="url(#awArrowBlue)"/>
-        <line x1="216" y1="292" x2="262" y2="244" stroke="#39d399" stroke-width="2" marker-end="url(#awArrowGreen)"/>
-        <line x1="363" y1="86" x2="363" y2="134" stroke="#f2b84b" stroke-width="2" marker-end="url(#awArrowAmber)"/>
-        <line x1="363" y1="300" x2="363" y2="250" stroke="#ff7b72" stroke-width="2" marker-end="url(#awArrowGreen)"/>
+        <!-- Orthogonal Read/Write connectors -->
+        <path d="M 133 110 V 188 H 260" fill="none" stroke="#58a6ff" stroke-width="2" marker-end="url(#awArrowBlue)"/>
+        <path d="M 133 308 V 230 H 260" fill="none" stroke="#39d399" stroke-width="2" marker-end="url(#awArrowGreen)"/>
+        <line x1="400" y1="94" x2="400" y2="144" stroke="#f2b84b" stroke-width="2" marker-end="url(#awArrowAmber)"/>
+        <line x1="400" y1="324" x2="400" y2="274" stroke="#ff7b72" stroke-width="2" marker-end="url(#awArrowGreen)"/>
 
         <!-- Outputs on the Right -->
-        <rect x="598" y="64" width="252" height="92" rx="12" fill="#171e26" stroke="#58a6ff" stroke-width="2"/>
-        <text x="724" y="92" text-anchor="middle" fill="#58a6ff" font-size="13" font-weight="800">OUTPUT 1: DEPLOYMENT BRIEFS</text>
-        <text x="724" y="114" text-anchor="middle" fill="#e8eef5" font-size="11.5">Zero-loss Presales → FDE handoff</text>
-        <text x="724" y="133" text-anchor="middle" fill="#93a4b8" font-size="11">Promises, VPC guardrails, risks cited</text>
+        <rect data-box="loop-out1" x="636" y="64" width="296" height="106" rx="12" fill="#171e26" stroke="#58a6ff" stroke-width="2"/>
+        <text data-label-for="loop-out1" x="784" y="96" text-anchor="middle" fill="#58a6ff" font-size="14" font-weight="800">OUTPUT 1: DEPLOYMENT BRIEFS</text>
+        <text data-label-for="loop-out1" x="784" y="122" text-anchor="middle" fill="#e8eef5" font-size="12.5">Presales-to-FDE handoff with context</text>
+        <text data-label-for="loop-out1" x="784" y="145" text-anchor="middle" fill="#93a4b8" font-size="12">Promises, guardrails, and risks cited</text>
 
-        <rect x="598" y="224" width="252" height="102" rx="12" fill="#171e26" stroke="#39d399" stroke-width="2"/>
-        <text x="724" y="252" text-anchor="middle" fill="#39d399" font-size="13" font-weight="800">OUTPUT 2: PRODUCT &amp; VERTICALS</text>
-        <text x="724" y="274" text-anchor="middle" fill="#e8eef5" font-size="11.5">Weekly Friction Digest (ARR at risk)</text>
-        <text x="724" y="293" text-anchor="middle" fill="#93a4b8" font-size="11">Reusable FDE skills → Core Roadmap</text>
-        <text x="724" y="311" text-anchor="middle" fill="#f2b84b" font-size="10.5">(e.g. PubMed + Chunker = $6.1M Pharma ARR)</text>
+        <rect data-box="loop-out2" x="636" y="238" width="296" height="114" rx="12" fill="#171e26" stroke="#39d399" stroke-width="2"/>
+        <text data-label-for="loop-out2" x="784" y="270" text-anchor="middle" fill="#39d399" font-size="14" font-weight="800">OUTPUT 2: PRODUCT &amp; VERTICALS</text>
+        <text data-label-for="loop-out2" x="784" y="296" text-anchor="middle" fill="#e8eef5" font-size="12.5">Weekly Friction Digest with evidence</text>
+        <text data-label-for="loop-out2" x="784" y="319" text-anchor="middle" fill="#93a4b8" font-size="12">Repeated FDE skills → Core roadmap</text>
+        <text data-label-for="loop-out2" x="784" y="340" text-anchor="middle" fill="#f2b84b" font-size="12">Linked directly to customer tickets</text>
 
-        <!-- Arrows out from Account Wiki to Outputs -->
-        <path d="M 484 176 C 538 176, 542 110, 594 110" fill="none" stroke="#58a6ff" stroke-width="2.4" marker-end="url(#awArrowBlue)"/>
-        <path d="M 484 210 C 538 210, 542 274, 594 274" fill="none" stroke="#39d399" stroke-width="2.4" marker-end="url(#awArrowGreen)"/>
+        <!-- Orthogonal arrows out from Account Wiki to Outputs -->
+        <path d="M 536 188 H 586 V 117 H 632" fill="none" stroke="#58a6ff" stroke-width="2.4" marker-end="url(#awArrowBlue)"/>
+        <path d="M 536 230 H 586 V 295 H 632" fill="none" stroke="#39d399" stroke-width="2.4" marker-end="url(#awArrowGreen)"/>
       </svg>
     `;
   }
@@ -329,7 +407,7 @@
       return `
         <div class="grid-2" style="margin-top:14px;">
           <div class="card">
-            <h4 style="margin:0 0 10px;">Aldervane Therapeutics Stakeholders</h4>
+            <h4 style="margin:0 0 10px;">${esc(opp.account_name || "Customer")} Stakeholders</h4>
             ${cust.map((p) => `
               <div style="padding:10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--surface-2);">
                 <div style="display:flex; justify-content:space-between; gap:8px;">
@@ -592,8 +670,9 @@
     `;
   }
 
-  function renderLoopView() {
-    const pipeline = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams.pipeline) || "";
+  function renderMcpView() {
+    const opp = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.opportunity) || {};
+    const custName = opp.account_name || "the selected customer";
     const mcpSnippet = JSON.stringify(
       {
         mcpServers: {
@@ -609,18 +688,22 @@
     );
     return `
       <div class="card">
-        <h3 style="margin:0 0 4px;">The Account Wiki Operating Loop</h3>
-        <p class="subtitle" style="margin:0 0 12px;">Presales/SAs, FDE &amp; Services, Customer Success, and Support continuously read from and write to the Account Wiki — producing zero-loss <strong>Deployment Briefs</strong> and ARR-ranked <strong>Product &amp; Verticals</strong> evidence.</p>
-        ${renderLoopDiagramSvg()}
-      </div>
-      <div class="card" style="margin-top:14px;">
-        <h3 style="margin:0 0 4px;">End-to-End Cohere RAG &amp; Serving Architecture</h3>
-        <p class="subtitle" style="margin:0 0 10px;">Ingest → Cohere Embed (<code>embed-v5.0-fast</code>) → Qdrant → Cohere Rerank (<code>rerank-v5.0-fast</code>) → Cohere Command (<code>command-a-03-2025</code>) → Wiki / Web UI / MCP.</p>
-        <div class="mermaid">${esc(pipeline)}</div>
-      </div>
-      <div class="card" style="margin-top:14px;">
-        <h3 style="margin:0 0 6px;">Agent Access via MCP Server</h3>
-        <p class="subtitle" style="margin:0 0 10px;">Any MCP client (Devin, Claude Desktop, or a North 2 agent) can query Aldervane's wiki using 4 stdio tools: <code>ask_account(question)</code>, <code>get_wiki_page(section)</code>, <code>get_deployment_brief()</code>, and <code>get_friction_digest()</code>.</p>
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <h3 style="margin:0;">MCP &amp; Agent Access</h3>
+          <span class="badge blue">4 stdio JSON-RPC Tools</span>
+        </div>
+        <p class="muted" style="margin:0 0 12px;">Any MCP client (Devin, Claude Desktop, or a North agent) can query ${esc(custName)}'s Account Wiki over stdio using four tools: <code>ask_account(question, customer)</code>, <code>get_wiki_page(section, customer)</code>, <code>get_deployment_brief(customer)</code>, and <code>get_friction_digest(customer)</code>.</p>
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+            <strong style="font-size:13px;">Launch locally</strong>
+            <div class="muted" style="margin-top:4px;">Run <code>make mcp</code> from the repo root to start the stdio MCP server against the same tier-filtered Qdrant index used by this UI.</div>
+          </div>
+          <div style="padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+            <strong style="font-size:13px;">Tier visibility enforced</strong>
+            <div class="muted" style="margin-top:4px;">Tool responses inherit the customer's sharing tier and provenance tags, so agents only see data permitted by the customer's policy.</div>
+          </div>
+        </div>
+        <h4 style="margin:0 0 8px;">Client configuration</h4>
         <pre class="aw-source-pre">${esc(mcpSnippet)}</pre>
       </div>
     `;
@@ -631,12 +714,12 @@
     const opConn = isAll || simMode === "connected" ? 1 : 0.22;
     const opSov = isAll || simMode === "sovereign" ? 1 : 0.22;
     const opAir = isAll || simMode === "air_gapped" ? 1 : 0.22;
-    const wConn = simMode === "connected" ? 3.2 : 2.1;
-    const wSov = simMode === "sovereign" ? 3.2 : 2.1;
-    const wAir = simMode === "air_gapped" ? 3.2 : 2.1;
+    const wConn = simMode === "connected" ? 3.2 : 2.2;
+    const wSov = simMode === "sovereign" ? 3.2 : 2.2;
+    const wAir = simMode === "air_gapped" ? 3.2 : 2.2;
 
     return `
-      <svg viewBox="0 0 1120 530" style="width:100%; height:auto; display:block; background:#0b1016; border:1px solid var(--border); border-radius:12px;">
+      <svg data-diagram="hybrid-platform" viewBox="0 0 1180 730" style="width:100%; height:auto; display:block; background:#0b1016; border:1px solid var(--border); border-radius:12px;">
         <defs>
           <marker id="archArrowGreen" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
             <path d="M0,0 L8,4 L0,8 z" fill="#39d399"/>
@@ -656,334 +739,411 @@
         </defs>
 
         <!-- LEFT BOUNDARY: CUSTOMER ENVIRONMENT -->
-        <rect x="18" y="18" width="430" height="494" rx="14" fill="rgba(88,166,255,0.04)" stroke="#304156" stroke-width="1.8" stroke-dasharray="6 4"/>
-        <text x="36" y="44" fill="#58a6ff" font-size="12.5" font-weight="800" letter-spacing="0.6">CUSTOMER ENVIRONMENT BOUNDARY</text>
-        <text x="36" y="61" fill="#93a4b8" font-size="10.5">Hosted Model Vault · Private VPC · On-Prem Air-Gapped Enclave</text>
+        <rect data-box="cust-boundary" x="16" y="16" width="414" height="698" rx="14" fill="rgba(88,166,255,0.04)" stroke="#304156" stroke-width="1.8" stroke-dasharray="6 4"/>
+        <text data-label-for="cust-boundary" x="34" y="42" fill="#58a6ff" font-size="14" font-weight="800" letter-spacing="0.4">CUSTOMER ENVIRONMENT</text>
+        <text data-label-for="cust-boundary" x="34" y="62" fill="#93a4b8" font-size="13.5">Hosted Vault · Private VPC · Air-Gapped Enclave</text>
 
-        <!-- Product User -->
-        <rect x="36" y="78" width="166" height="58" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
-        <text x="119" y="102" text-anchor="middle" fill="#e8eef5" font-size="12.5" font-weight="700">Product User</text>
-        <text x="119" y="120" text-anchor="middle" fill="#93a4b8" font-size="10.5">In-Product North Workspace</text>
+        <!-- Row 1 Left: Product User + Doc Pack/Logs -->
+        <rect data-box="product-user" x="32" y="78" width="184" height="66" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.5"/>
+        <text data-label-for="product-user" x="124" y="106" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Product User</text>
+        <text data-label-for="product-user" x="124" y="128" text-anchor="middle" fill="#93a4b8" font-size="13.5">North Workspace</text>
 
-        <!-- Local Assets -->
-        <rect x="220" y="78" width="210" height="58" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
-        <text x="325" y="101" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Versioned Doc Pack + Logs</text>
-        <text x="325" y="119" text-anchor="middle" fill="#93a4b8" font-size="10">docpacks/north-2.x.tar · local_logs/</text>
+        <rect data-box="local-assets" x="228" y="78" width="186" height="66" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
+        <text data-label-for="local-assets" x="321" y="106" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Doc Pack + Logs</text>
+        <text data-label-for="local-assets" x="321" y="128" text-anchor="middle" fill="#93a4b8" font-size="13.5">Versioned · Local</text>
 
-        <!-- Embedded Support Agent (Single Codebase) -->
-        <rect x="36" y="164" width="394" height="74" rx="11" fill="rgba(57,211,153,0.10)" stroke="#39d399" stroke-width="2"/>
-        <text x="233" y="189" text-anchor="middle" fill="#39d399" font-size="13.5" font-weight="800">EMBEDDED SUPPORT AGENT (1 Codebase · Config-Driven)</text>
-        <text x="233" y="208" text-anchor="middle" fill="#e8eef5" font-size="11">Local RAG Retrieval · Version Drift Detection · Inline Log &amp; Doc Citations</text>
-        <text x="233" y="225" text-anchor="middle" fill="#93a4b8" font-size="10">Model Backend: Cohere API (Connected) or Local Ollama / vLLM / Zero-Network RAG</text>
+        <!-- Row 2 Left: Embedded Support Agent -->
+        <rect data-box="embedded-agent" x="32" y="168" width="382" height="100" rx="11" fill="rgba(57,211,153,0.10)" stroke="#39d399" stroke-width="2"/>
+        <text data-label-for="embedded-agent" x="223" y="196" text-anchor="middle" fill="#39d399" font-size="15" font-weight="800">Embedded Support Agent</text>
+        <text data-label-for="embedded-agent" x="223" y="218" text-anchor="middle" fill="#e8eef5" font-size="13.5">
+          <tspan x="223" dy="0">One codebase, config-driven per deployment</tspan>
+          <tspan x="223" dy="19" fill="#93a4b8">Local RAG · Version drift · Inline citations</tspan>
+          <tspan x="223" dy="19" fill="#93a4b8">Cohere API, Ollama, vLLM, or local RAG</tspan>
+        </text>
 
-        <!-- Arrows into Embedded Agent -->
-        <line x1="119" y1="136" x2="119" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
-        <line x1="325" y1="136" x2="325" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+        <line x1="124" y1="144" x2="124" y2="164" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+        <line x1="321" y1="144" x2="321" y2="164" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
 
-        <!-- Policy Gate & Redactor -->
-        <rect x="36" y="264" width="394" height="62" rx="10" fill="#171e26" stroke="#f5b951" stroke-width="1.8"/>
-        <text x="233" y="288" text-anchor="middle" fill="#f5b951" font-size="12.5" font-weight="800">POLICY GATE &amp; REDACTOR (profile.yaml)</text>
-        <text x="233" y="307" text-anchor="middle" fill="#e8eef5" font-size="10.8">Allowed/Blocked Categories · PII / Email / Host / IP / Token / Doc Redaction · Fail-Closed Air-Gap Guard</text>
-        <line x1="233" y1="238" x2="233" y2="260" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+        <!-- Row 3 Left: Policy Gate & Redactor -->
+        <rect data-box="policy-gate" x="32" y="292" width="382" height="82" rx="10" fill="#171e26" stroke="#f5b951" stroke-width="1.8"/>
+        <text data-label-for="policy-gate" x="223" y="319" text-anchor="middle" fill="#f5b951" font-size="14.5" font-weight="800">Policy Gate &amp; Redactor</text>
+        <text data-label-for="policy-gate" x="223" y="341" text-anchor="middle" fill="#e8eef5" font-size="13.5">
+          <tspan x="223" dy="0">profile.yaml allowed/blocked categories</tspan>
+          <tspan x="223" dy="19" fill="#93a4b8">PII, host, IP &amp; token redaction · Air-gap guard</tspan>
+        </text>
 
-        <!-- Approval Queue + Audit Log -->
-        <rect x="36" y="352" width="190" height="68" rx="9" fill="#171e26" stroke="#f5b951" stroke-width="1.5" opacity="${opSov}"/>
-        <text x="131" y="376" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Admin Approval Queue</text>
-        <text x="131" y="393" text-anchor="middle" fill="#93a4b8" font-size="10">Preview · Edit · Approve/Reject</text>
-        <text x="131" y="408" text-anchor="middle" fill="#f5b951" font-size="10">Append-Only SHA-256 Audit Log</text>
+        <line x1="223" y1="268" x2="223" y2="288" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
 
-        <!-- Offline Signed Bundle -->
-        <rect x="240" y="352" width="190" height="68" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.5" opacity="${opAir}"/>
-        <text x="335" y="376" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Offline Signed .bundle</text>
-        <text x="335" y="393" text-anchor="middle" fill="#93a4b8" font-size="10">Ed25519 Private Key (0600)</text>
-        <text x="335" y="408" text-anchor="middle" fill="#58a6ff" font-size="10">Zero Outbound Network Calls</text>
+        <!-- Row 4 Left: Admin Approval Queue -->
+        <rect data-box="approval-queue" x="32" y="398" width="382" height="70" rx="9" fill="#171e26" stroke="#f5b951" stroke-width="1.6" opacity="${opSov}"/>
+        <text data-label-for="approval-queue" x="223" y="426" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700" opacity="${opSov}">Admin Approval Queue</text>
+        <text data-label-for="approval-queue" x="223" y="449" text-anchor="middle" fill="#93a4b8" font-size="13.5" opacity="${opSov}">Preview, edit, approve/reject · SHA-256 audit log</text>
 
-        <line x1="150" y1="326" x2="136" y2="348" stroke="#f5b951" stroke-width="1.5" opacity="${opSov}" marker-end="url(#archArrowAmber)"/>
-        <line x1="316" y1="326" x2="330" y2="348" stroke="#58a6ff" stroke-width="1.5" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+        <line x1="223" y1="374" x2="223" y2="394" stroke="#f5b951" stroke-width="1.6" opacity="${opSov}" marker-end="url(#archArrowAmber)"/>
 
-        <!-- Human Bypass Control -->
-        <rect x="36" y="444" width="394" height="50" rx="9" fill="rgba(248,113,113,0.10)" stroke="#f87171" stroke-width="1.6"/>
-        <text x="233" y="466" text-anchor="middle" fill="#f87171" font-size="12" font-weight="800">HUMAN BYPASS PATH (Available in Every Tier)</text>
-        <text x="233" y="483" text-anchor="middle" fill="#e8eef5" font-size="10.5">Any user can skip the AI agent and open a standard human support case directly</text>
+        <!-- Row 5 Left: Offline Signed Bundle -->
+        <rect data-box="signed-bundle" x="32" y="492" width="382" height="70" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}"/>
+        <text data-label-for="signed-bundle" x="223" y="520" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700" opacity="${opAir}">Offline Signed .bundle</text>
+        <text data-label-for="signed-bundle" x="223" y="543" text-anchor="middle" fill="#93a4b8" font-size="13.5" opacity="${opAir}">Ed25519 private key (0600) · Zero network egress</text>
+
+        <line x1="223" y1="468" x2="223" y2="488" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+
+        <!-- Row 6 Left: Human Bypass -->
+        <rect data-box="human-bypass" x="32" y="596" width="382" height="70" rx="9" fill="rgba(248,113,113,0.10)" stroke="#f87171" stroke-width="1.6"/>
+        <text data-label-for="human-bypass" x="223" y="624" text-anchor="middle" fill="#f87171" font-size="14" font-weight="800">Human Bypass (Every Tier)</text>
+        <text data-label-for="human-bypass" x="223" y="647" text-anchor="middle" fill="#e8eef5" font-size="13.5">Skip AI agent · Open direct support case</text>
 
         <!-- CENTER TRUST BOUNDARY DIVIDER -->
-        <line x1="560" y1="24" x2="560" y2="508" stroke="#2c3847" stroke-width="1.5" stroke-dasharray="4 6"/>
-        <rect x="498" y="20" width="124" height="22" rx="11" fill="#171e26" stroke="#2c3847"/>
-        <text x="560" y="35" text-anchor="middle" fill="#93a4b8" font-size="10" font-weight="700">SHARING POLICY</text>
+        <line x1="590" y1="54" x2="590" y2="710" stroke="#2c3847" stroke-width="1.5" stroke-dasharray="4 6"/>
+        <rect data-box="policy-pill" x="504" y="18" width="172" height="30" rx="15" fill="#171e26" stroke="#2c3847"/>
+        <text data-label-for="policy-pill" x="590" y="38" text-anchor="middle" fill="#93a4b8" font-size="13.5" font-weight="700">SHARING POLICY</text>
 
         <!-- RIGHT BOUNDARY: COHERE CLOUD -->
-        <rect x="672" y="18" width="430" height="494" rx="14" fill="rgba(57,211,153,0.04)" stroke="#2c4a3e" stroke-width="1.8" stroke-dasharray="6 4"/>
-        <text x="690" y="44" fill="#39d399" font-size="12.5" font-weight="800" letter-spacing="0.6">COHERE CLOUD BOUNDARY</text>
-        <text x="690" y="61" fill="#93a4b8" font-size="10.5">Account Wiki · Provenance-Aware RAG · Support &amp; Product Loop</text>
+        <rect data-box="cohere-boundary" x="750" y="16" width="414" height="698" rx="14" fill="rgba(57,211,153,0.04)" stroke="#2c4a3e" stroke-width="1.8" stroke-dasharray="6 4"/>
+        <text data-label-for="cohere-boundary" x="768" y="42" fill="#39d399" font-size="14" font-weight="800" letter-spacing="0.4">COHERE CLOUD</text>
+        <text data-label-for="cohere-boundary" x="768" y="62" fill="#93a4b8" font-size="13.5">Account Wiki · Provenance RAG · Support</text>
 
-        <!-- Internal Cohere Account Sources -->
-        <rect x="690" y="78" width="394" height="58" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
-        <text x="887" y="101" text-anchor="middle" fill="#e8eef5" font-size="12" font-weight="700">Cohere Internal Account Corpus</text>
-        <text x="887" y="119" text-anchor="middle" fill="#93a4b8" font-size="10">CRM · Presales · Slack · Jira · Calls · FDE Skills (cohere_internal provenance)</text>
+        <!-- Row 1 Right: Internal Corpus -->
+        <rect data-box="internal-corpus" x="766" y="78" width="372" height="66" rx="9" fill="#171e26" stroke="#3b4d63" stroke-width="1.4"/>
+        <text data-label-for="internal-corpus" x="952" y="106" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="700">Cohere Internal Account Corpus</text>
+        <text data-label-for="internal-corpus" x="952" y="128" text-anchor="middle" fill="#93a4b8" font-size="13.5">CRM · Presales · Slack · Jira · Calls · FDE</text>
 
-        <!-- Account Wiki Core Hub -->
-        <rect x="690" y="164" width="394" height="96" rx="12" fill="rgba(57,211,153,0.13)" stroke="#39d399" stroke-width="2.4"/>
-        <text x="887" y="191" text-anchor="middle" fill="#39d399" font-size="14.5" font-weight="800">COHERE ACCOUNT WIKI</text>
-        <text x="887" y="211" text-anchor="middle" fill="#e8eef5" font-size="11.5">Cohere Embed v5 · Per-Customer Qdrant · Rerank v5 · Command A</text>
-        <text x="887" y="230" text-anchor="middle" fill="#93a4b8" font-size="10.5">Tier- &amp; Provenance-Tagged Chunks · Inline Citations · 7 Cited Wiki Pages</text>
-        <text x="887" y="247" text-anchor="middle" fill="#39d399" font-size="10">Provenance: cohere_internal | auto_telemetry | customer_approved | air_gapped_bundle</text>
-        <line x1="887" y1="136" x2="887" y2="160" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
+        <!-- Row 2-3 Right: Cohere Account Wiki Hub -->
+        <rect data-box="account-wiki" x="766" y="168" width="372" height="206" rx="12" fill="rgba(57,211,153,0.13)" stroke="#39d399" stroke-width="2.4"/>
+        <text data-label-for="account-wiki" x="952" y="199" text-anchor="middle" fill="#39d399" font-size="15.5" font-weight="800">Cohere Account Wiki</text>
+        <text data-label-for="account-wiki" x="952" y="224" text-anchor="middle" fill="#e8eef5" font-size="13.5">
+          <tspan x="952" dy="0">Embed v5 · Per-Customer Qdrant</tspan>
+          <tspan x="952" dy="20">Rerank v5 · Command A + Citations</tspan>
+          <tspan x="952" dy="24" fill="#93a4b8">Provenance tags per chunk:</tspan>
+          <tspan x="952" dy="21" fill="#39d399">cohere_internal · auto_telemetry</tspan>
+          <tspan x="952" dy="20" fill="#39d399">customer_approved · air_gapped_bundle</tspan>
+        </text>
 
-        <!-- Bundle Verifier -->
-        <rect x="690" y="286" width="190" height="68" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}"/>
-        <text x="785" y="310" text-anchor="middle" fill="#58a6ff" font-size="11.8" font-weight="800">Bundle Verifier</text>
-        <text x="785" y="327" text-anchor="middle" fill="#e8eef5" font-size="10">Ed25519 + SHA-256 Check</text>
-        <text x="785" y="342" text-anchor="middle" fill="#93a4b8" font-size="9.5">Read-Only public.pem · Rejects Tamper</text>
-        <line x1="785" y1="286" x2="785" y2="264" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+        <line x1="952" y1="144" x2="952" y2="164" stroke="#7d8fa4" stroke-width="1.6" marker-end="url(#archArrowMuted)"/>
 
-        <!-- Support Engineer Console -->
-        <rect x="894" y="286" width="190" height="68" rx="9" fill="#171e26" stroke="#f87171" stroke-width="1.6"/>
-        <text x="989" y="310" text-anchor="middle" fill="#e8eef5" font-size="11.8" font-weight="800">Support Console</text>
-        <text x="989" y="327" text-anchor="middle" fill="#93a4b8" font-size="10">Cases + Approved Context</text>
-        <text x="989" y="342" text-anchor="middle" fill="#f87171" font-size="9.5">Bypass · Escalation · Bundle Cases</text>
-        <line x1="989" y1="286" x2="989" y2="264" stroke="#39d399" stroke-width="1.6" marker-end="url(#archArrowGreen)"/>
+        <!-- Row 4 Right: Outputs -->
+        <rect data-box="out-briefs" x="766" y="398" width="118" height="70" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.4"/>
+        <text data-label-for="out-briefs" x="825" y="426" text-anchor="middle" fill="#58a6ff" font-size="13.5" font-weight="800">Briefs</text>
+        <text data-label-for="out-briefs" x="825" y="449" text-anchor="middle" fill="#93a4b8" font-size="13.5">Handoffs</text>
 
-        <!-- Operating Loop Outputs -->
-        <rect x="690" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.4"/>
-        <text x="752" y="410" text-anchor="middle" fill="#58a6ff" font-size="11.2" font-weight="800">Deployment</text>
-        <text x="752" y="425" text-anchor="middle" fill="#58a6ff" font-size="11.2" font-weight="800">Briefs</text>
-        <text x="752" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">Presales → FDE</text>
-        <text x="752" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">Zero-loss handoff</text>
-        <text x="752" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">Cited promises</text>
+        <rect data-box="out-digest" x="893" y="398" width="118" height="70" rx="9" fill="#171e26" stroke="#39d399" stroke-width="1.4"/>
+        <text data-label-for="out-digest" x="952" y="426" text-anchor="middle" fill="#39d399" font-size="13.5" font-weight="800">Digest</text>
+        <text data-label-for="out-digest" x="952" y="449" text-anchor="middle" fill="#93a4b8" font-size="13.5">Product</text>
 
-        <rect x="825" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#39d399" stroke-width="1.4"/>
-        <text x="887" y="410" text-anchor="middle" fill="#39d399" font-size="11.2" font-weight="800">Friction</text>
-        <text x="887" y="425" text-anchor="middle" fill="#39d399" font-size="11.2" font-weight="800">Digest</text>
-        <text x="887" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">ARR-ranked themes</text>
-        <text x="887" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">Support → Product</text>
-        <text x="887" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">Roadmap signal</text>
+        <rect data-box="out-mcp" x="1020" y="398" width="118" height="70" rx="9" fill="#171e26" stroke="#b392f0" stroke-width="1.4"/>
+        <text data-label-for="out-mcp" x="1079" y="426" text-anchor="middle" fill="#b392f0" font-size="13.5" font-weight="800">MCP</text>
+        <text data-label-for="out-mcp" x="1079" y="449" text-anchor="middle" fill="#93a4b8" font-size="13.5">4 tools</text>
 
-        <rect x="960" y="384" width="124" height="110" rx="9" fill="#171e26" stroke="#b392f0" stroke-width="1.4"/>
-        <text x="1022" y="410" text-anchor="middle" fill="#b392f0" font-size="11.2" font-weight="800">MCP Server</text>
-        <text x="1022" y="425" text-anchor="middle" fill="#b392f0" font-size="11.2" font-weight="800">&amp; Ask API</text>
-        <text x="1022" y="448" text-anchor="middle" fill="#93a4b8" font-size="9.5">Devin · Claude</text>
-        <text x="1022" y="463" text-anchor="middle" fill="#93a4b8" font-size="9.5">North Agents</text>
-        <text x="1022" y="478" text-anchor="middle" fill="#93a4b8" font-size="9.5">4 stdio tools</text>
+        <line x1="825" y1="374" x2="825" y2="394" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#archArrowBlue)"/>
+        <line x1="952" y1="374" x2="952" y2="394" stroke="#39d399" stroke-width="1.5" marker-end="url(#archArrowGreen)"/>
+        <line x1="1079" y1="374" x2="1079" y2="394" stroke="#7d8fa4" stroke-width="1.5" marker-end="url(#archArrowMuted)"/>
 
-        <line x1="752" y1="354" x2="752" y2="380" stroke="#58a6ff" stroke-width="1.3" opacity="0.6" marker-end="url(#archArrowBlue)"/>
-        <line x1="887" y1="260" x2="887" y2="380" stroke="#39d399" stroke-width="1.5" marker-end="url(#archArrowGreen)"/>
-        <line x1="1022" y1="354" x2="1022" y2="380" stroke="#b392f0" stroke-width="1.3" opacity="0.7" marker-end="url(#archArrowMuted)"/>
+        <!-- Row 5 Right: Bundle Verifier (aligned with Offline Signed .bundle) -->
+        <rect data-box="bundle-verifier" x="766" y="492" width="372" height="70" rx="9" fill="#171e26" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}"/>
+        <text data-label-for="bundle-verifier" x="952" y="520" text-anchor="middle" fill="#58a6ff" font-size="14" font-weight="800" opacity="${opAir}">Bundle Verifier</text>
+        <text data-label-for="bundle-verifier" x="952" y="543" text-anchor="middle" fill="#e8eef5" font-size="13.5" opacity="${opAir}">Ed25519 + SHA-256 · Read-only public.pem</text>
 
-        <!-- 4 CROSS-BOUNDARY FLOWS -->
-        <!-- 1. Connected Auto-Sync -->
+        <!-- Verified bundle -> Account Wiki orthogonal return along right margin -->
+        <path d="M 1138 527 H 1152 V 270 H 1142" fill="none" stroke="#58a6ff" stroke-width="1.6" opacity="${opAir}" marker-end="url(#archArrowBlue)"/>
+
+        <!-- Row 6 Right: Support Console (aligned with Human Bypass) -->
+        <rect data-box="support-console" x="766" y="596" width="372" height="70" rx="9" fill="#171e26" stroke="#f87171" stroke-width="1.6"/>
+        <text data-label-for="support-console" x="952" y="624" text-anchor="middle" fill="#e8eef5" font-size="14" font-weight="800">Support Engineer Console</text>
+        <text data-label-for="support-console" x="952" y="647" text-anchor="middle" fill="#93a4b8" font-size="13.5">Bypass, escalation &amp; bundle cases + Wiki</text>
+
+        <!-- 4 ORTHOGONAL CROSS-BOUNDARY LANES (NO BOX OR LABEL CROSSINGS) -->
+
+        <!-- 1. Connected: Policy Gate -> Account Wiki (straight horizontal at y=314) -->
         <g opacity="${opConn}">
-          <path d="M 430 280 C 520 280, 560 194, 686 194" fill="none" stroke="#39d399" stroke-width="${wConn}" marker-end="url(#archArrowGreen)"/>
-          <rect x="468" y="180" width="184" height="32" rx="7" fill="#0f1419" stroke="#39d399" stroke-width="1.2"/>
-          <text x="560" y="194" text-anchor="middle" fill="#39d399" font-size="10.2" font-weight="800">1. CONNECTED TIER</text>
-          <text x="560" y="207" text-anchor="middle" fill="#e8eef5" font-size="9.2">Auto usage, redacted logs &amp; tickets</text>
+          <path d="M 414 314 H 762" fill="none" stroke="#39d399" stroke-width="${wConn}" marker-end="url(#archArrowGreen)"/>
+          <rect data-box="lbl-connected" x="478" y="254" width="224" height="50" rx="8" fill="#0f1419" stroke="#39d399" stroke-width="1.3"/>
+          <text data-label-for="lbl-connected" x="590" y="275" text-anchor="middle" fill="#39d399" font-size="13.5" font-weight="800">1. Connected</text>
+          <text data-label-for="lbl-connected" x="590" y="295" text-anchor="middle" fill="#e8eef5" font-size="13.5">Auto usage, logs &amp; tickets</text>
         </g>
 
-        <!-- 2. Sovereign Approved Escalation -->
+        <!-- 2. Sovereign: Admin Approval Queue -> Account Wiki (orthogonal lane x=458, horizontal y=354) -->
         <g opacity="${opSov}">
-          <path d="M 226 386 C 455 386, 515 228, 686 228" fill="none" stroke="#f5b951" stroke-width="${wSov}" marker-end="url(#archArrowAmber)"/>
-          <rect x="468" y="246" width="184" height="32" rx="7" fill="#0f1419" stroke="#f5b951" stroke-width="1.2"/>
-          <text x="560" y="260" text-anchor="middle" fill="#f5b951" font-size="10.2" font-weight="800">2. SOVEREIGN TIER</text>
-          <text x="560" y="273" text-anchor="middle" fill="#e8eef5" font-size="9.2">Admin-approved redacted summaries</text>
+          <path d="M 414 433 H 458 V 354 H 762" fill="none" stroke="#f5b951" stroke-width="${wSov}" marker-end="url(#archArrowAmber)"/>
+          <rect data-box="lbl-sovereign" x="478" y="366" width="224" height="50" rx="8" fill="#0f1419" stroke="#f5b951" stroke-width="1.3"/>
+          <text data-label-for="lbl-sovereign" x="590" y="387" text-anchor="middle" fill="#f5b951" font-size="13.5" font-weight="800">2. Sovereign (Default)</text>
+          <text data-label-for="lbl-sovereign" x="590" y="407" text-anchor="middle" fill="#e8eef5" font-size="13.5">Admin-approved summaries</text>
         </g>
 
-        <!-- 3. Air-Gapped Manual Signed Bundle -->
+        <!-- 3. Air-Gapped: Offline Signed Bundle -> Bundle Verifier (straight dashed horizontal at y=527) -->
         <g opacity="${opAir}">
-          <path d="M 430 386 C 520 386, 560 320, 686 320" fill="none" stroke="#58a6ff" stroke-width="${wAir}" stroke-dasharray="7 4" marker-end="url(#archArrowBlue)"/>
-          <rect x="468" y="314" width="184" height="32" rx="7" fill="#0f1419" stroke="#58a6ff" stroke-width="1.2"/>
-          <text x="560" y="328" text-anchor="middle" fill="#58a6ff" font-size="10.2" font-weight="800">3. AIR-GAPPED TIER</text>
-          <text x="560" y="341" text-anchor="middle" fill="#e8eef5" font-size="9.2">Manual offline Ed25519 .bundle</text>
+          <path d="M 414 527 H 762" fill="none" stroke="#58a6ff" stroke-width="${wAir}" stroke-dasharray="8 5" marker-end="url(#archArrowBlue)"/>
+          <rect data-box="lbl-airgapped" x="478" y="467" width="224" height="50" rx="8" fill="#0f1419" stroke="#58a6ff" stroke-width="1.3"/>
+          <text data-label-for="lbl-airgapped" x="590" y="488" text-anchor="middle" fill="#58a6ff" font-size="13.5" font-weight="800">3. Air-Gapped</text>
+          <text data-label-for="lbl-airgapped" x="590" y="508" text-anchor="middle" fill="#e8eef5" font-size="13.5">Manual offline transfer</text>
         </g>
 
-        <!-- 4. Human Bypass -->
+        <!-- 4. Human Bypass: Human Bypass -> Support Console (straight horizontal at y=631) -->
         <g>
-          <path d="M 430 469 C 560 469, 600 368, 989 356" fill="none" stroke="#f87171" stroke-width="2.2" marker-end="url(#archArrowRed)"/>
-          <rect x="468" y="438" width="184" height="32" rx="7" fill="#0f1419" stroke="#f87171" stroke-width="1.2"/>
-          <text x="560" y="452" text-anchor="middle" fill="#f87171" font-size="10.2" font-weight="800">4. HUMAN BYPASS</text>
-          <text x="560" y="465" text-anchor="middle" fill="#e8eef5" font-size="9.2">Skip AI → Direct Support Case</text>
+          <path d="M 414 631 H 762" fill="none" stroke="#f87171" stroke-width="2.4" marker-end="url(#archArrowRed)"/>
+          <rect data-box="lbl-bypass" x="478" y="571" width="224" height="50" rx="8" fill="#0f1419" stroke="#f87171" stroke-width="1.3"/>
+          <text data-label-for="lbl-bypass" x="590" y="592" text-anchor="middle" fill="#f87171" font-size="13.5" font-weight="800">4. Human Bypass</text>
+          <text data-label-for="lbl-bypass" x="590" y="612" text-anchor="middle" fill="#e8eef5" font-size="13.5">Direct to human support</text>
         </g>
       </svg>
     `;
   }
 
-  function renderArchitectureView() {
-    const pipelineDiagram =
-      (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.diagrams && wikiState.wikiData.structured.diagrams.pipeline) ||
-      "";
-    const customers = (wikiState.customersData && wikiState.customersData.customers) || [];
+  function renderProposalView() {
     const simMode = wikiState.archSimMode || "generic";
-    const activeCust = customers.find((c) => c.customer_id === wikiState.customer) || customers[0];
-
     const simMeta = {
       generic: {
-        title: "Generic Platform View (All Tiers Active)",
+        title: "Generic system (all tiers)",
         badge: "blue",
-        summary: "Showing the complete reference architecture for Cohere Product & Engineering: one config-driven Embedded Support Agent inside the customer boundary connected by policy to Cohere's provenance-aware Account Wiki.",
-        sampleCustomer: null,
+        summary: "One config-driven Embedded Support Agent runs inside every customer environment, connected by a customer-controlled policy to Cohere's provenance-aware Account Wiki.",
       },
       connected: {
-        title: "Simulated Flow: Connected Tier (e.g. Northgate Mutual)",
+        title: "Connected tier example",
         badge: "live",
-        summary: "Embedded Agent calls Cohere API (Command A) over Hosted Model Vault. Policy Gate redacts emails/tokens, then auto-syncs usage metrics, diagnostic logs, and support tickets into Account Wiki (auto_telemetry provenance).",
-        sampleCustomer: customers.find((c) => c.tier === "connected"),
+        summary: "The embedded agent calls the Cohere API over a hosted deployment. The policy gate strips sensitive fields, then automatically syncs usage, redacted logs, and tickets into the Account Wiki with auto_telemetry provenance.",
       },
       sovereign: {
-        title: "Simulated Flow: Sovereign Tier (e.g. Aldervane Therapeutics)",
+        title: "Sovereign tier example (default)",
         badge: "demo",
-        summary: "Embedded Agent runs inside the customer's private VPC using local models (Ollama/vLLM) + versioned doc pack. Nothing leaves the VPC until a customer admin reviews the redacted draft in the Approval Queue and clicks Approve & Send (customer_approved provenance + SHA-256 audit log).",
-        sampleCustomer: customers.find((c) => c.tier === "sovereign"),
+        summary: "The embedded agent answers locally inside the customer's VPC or on-prem network using local models and a versioned doc pack. Nothing leaves until a customer admin reviews the redacted draft in the Approval Queue and approves it, writing a SHA-256 audit entry.",
       },
       air_gapped: {
-        title: "Simulated Flow: Air-Gapped Tier (e.g. Halberd Defense)",
+        title: "Air-gapped tier example",
         badge: "blue",
-        summary: "Embedded Agent runs in a zero-egress enclave (fail-closed network guard blocks all outbound calls with HTTP 403). ISSO exports an Ed25519 + SHA-256 signed .bundle offline; Cohere Support imports and cryptographically verifies it against public.pem (air_gapped_bundle provenance).",
-        sampleCustomer: customers.find((c) => c.tier === "air_gapped"),
+        summary: "The embedded agent runs with zero outbound network access and fails closed on any network call. An admin exports a redacted, Ed25519-signed .bundle offline; Cohere Support verifies the signature against the customer's public key before ingesting it.",
       },
     }[simMode] || {};
 
     const flowCards = [
       {
-        title: "1. Connected Tier (Automatic Sync)",
+        title: "1. Connected tier",
         badge: "live",
-        badgeText: "Hosted Vault / Cloud",
+        badgeText: "Automatic sync",
         steps: [
-          "Product user queries the Embedded Agent using Cohere API (`command-a-03-2025`) grounded in the deployment's versioned doc pack + local logs.",
-          "Policy Gate (`PolicyRedactor`) strips emails, tokens, and secrets before telemetry or drafts cross the boundary.",
-          "Usage trends, redacted logs, and tickets auto-sync into Cohere's Account Wiki with `auto_telemetry` provenance.",
+          "Product user queries the embedded agent grounded in the deployment's versioned doc pack and local logs.",
+          "Policy gate redacts emails, tokens, and secrets before data leaves the environment.",
+          "Usage, redacted logs, and tickets sync automatically to the Account Wiki with `auto_telemetry` provenance.",
         ],
       },
       {
-        title: "2. Sovereign Tier (Admin Approval Queue)",
+        title: "2. Sovereign tier (default)",
         badge: "demo",
-        badgeText: "Private VPC / On-Prem",
+        badgeText: "Admin approval queue",
         steps: [
-          "Embedded Agent answers locally using Ollama/vLLM (or zero-network RAG) over local logs and the installed North version doc pack.",
-          "Draft Escalation redacts names, emails, hostnames, IPs, tokens, and document snippets before staging in the Admin Approval Queue.",
-          "Customer Admin previews/edits and approves — writes an append-only SHA-256 audit entry and pushes only approved context (`customer_approved`).",
+          "Embedded agent answers locally using local models or local RAG over logs and the installed North doc pack.",
+          "Draft escalations strip names, emails, hostnames, IPs, tokens, and document text before entering the Approval Queue.",
+          "Customer admin edits and approves what leaves, recording an append-only SHA-256 audit entry (`customer_approved`).",
         ],
       },
       {
-        title: "3. Air-Gapped Tier (Signed Offline Bundles)",
+        title: "3. Air-gapped tier",
         badge: "blue",
-        badgeText: "Zero-Egress Enclave",
+        badgeText: "Signed offline bundle",
         steps: [
-          "Embedded Agent runs completely offline; `assert_network_allowed` fails closed (`AirGapViolationError` / HTTP 403) on any network call.",
-          "ISSO exports a redacted, Ed25519 + SHA-256 signed `.bundle` file using an enclave-only `0600` private key.",
-          "Out-of-band transfer to Cohere Cloud — Bundle Import verifies the Ed25519 signature against read-only `public.pem` and rejects any 1-byte tamper (`air_gapped_bundle`).",
+          "Embedded agent runs offline with a fail-closed network guard blocking all outbound requests.",
+          "Admin exports a redacted `.bundle` signed with an enclave-only Ed25519 private key.",
+          "After out-of-band transfer, Cohere verifies the Ed25519 signature and SHA-256 digest before ingesting (`air_gapped_bundle`).",
         ],
       },
       {
-        title: "4. Human Bypass (Any Tier)",
+        title: "4. Human bypass",
         badge: "warn",
-        badgeText: "No AI Gating",
+        badgeText: "Every tier",
         steps: [
-          "Any user in any deployment tier can click **Bypass** to skip the embedded AI agent completely.",
-          "Creates a standard support case (`origin: bypass`, `provenance: human_bypass`) routed directly to Cohere Support Engineering.",
-          "Support Console surfaces the case alongside the account's tier-allowed Account Wiki pages and approved diagnostics.",
+          "Any user in any deployment tier can skip the embedded agent and reach a human directly.",
+          "Opens a standard support case (`origin: bypass`, `provenance: human_bypass`) in the Support Console.",
+          "Support engineers see the case alongside whatever context the customer's sharing policy permits.",
         ],
       },
     ];
 
-    const stackRows = [
-      ["API & Multi-Service Runtime", "FastAPI, Uvicorn, Pydantic, HTTPX", "app/main.py, embedded_agent/server.py", "Serves Account Wiki (:8001) and one config-driven Embedded Agent codebase across customer deployments."],
-      ["Vector Search & Retrieval", "Qdrant (in-memory/local), NumPy", "app/account_wiki/ingest.py, rag.py, embedded_agent/retrieval.py", "Per-customer Qdrant collections tagged with tier & provenance; local docpack + log-line retrieval inside customer boundary."],
-      ["Cloud & Local Models", "Cohere SDK (Command A, Embed v5, Rerank v5), Ollama, vLLM", "app/cohere_service.py, embedded_agent/llm.py", "Cohere API for Connected tier; local open-weight models (command-r7b, North-Mini-Code-1.0, qwen2.5:3b) + zero-network RAG fallback."],
-      ["Policy Gate & Redaction", "Regex + term redactor, category allow/block lists, RLock queue", "embedded_agent/policy/redactor.py, queue.py, network_guard.py", "Redacts PII/hostnames/IPs/tokens/docs before queueing; enforces allowed/blocked categories; fail-closed air-gap network guard."],
-      ["Cryptography & Audit", "Ed25519 (cryptography), SHA-256 JSONL audit log", "embedded_agent/policy/bundle.py, audit.py", "Signs offline .bundle exports with 0600 private keys isolated per enclave; verifies against read-only public_keys; append-only audit trail."],
-      ["Versioned Doc Packs", "Tar archives (docpacks/north-2.x.tar) + drift detector", "embedded_agent/docpack.py, docpacks/", "Matches embedded answers to installed North version and surfaces version drift notices against latest release."],
-      ["Agent Protocol (MCP)", "JSON-RPC stdio MCP server", "app/account_wiki/mcp_server.py", "Exposes ask_account, get_wiki_page, get_deployment_brief, and get_friction_digest to Devin, Claude, or North agents."],
-      ["Orchestration & Containers", "Makefile, Python launcher, Docker Compose", "Makefile, scripts/run_demo.py, docker-compose.yml", "Single-command make demo startup; isolated Compose volumes (public-keys :ro, private-keys & exports isolated per agent)."],
-    ];
+    const tocHtml = PROPOSAL_SECTIONS.map((s) => `
+      <a href="#proposal/${esc(s.id)}"
+         class="${wikiState.proposalSection === s.id ? "active" : ""}"
+         onclick="window.openProposalSection('${esc(s.id)}'); return false;">${esc(s.label)}</a>
+    `).join("");
 
     return `
-      <div class="card">
-        <div class="row" style="justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-          <div>
-            <div class="row" style="gap:8px; margin-bottom:4px;">
-              <h3 style="margin:0;">Generic Platform Architecture — Account Wiki + Hybrid Support</h3>
-              <span class="badge blue">For Cohere Product &amp; Engineering</span>
-            </div>
-            <p class="muted" style="margin:0;">System-level blueprint of how Cohere builds and operates the Account Wiki + Embedded Support Agent across all sharing tiers. Toggle a tier below to simulate how a customer flows through this architecture.</p>
+      <div class="proposal-layout">
+        <aside class="proposal-toc" aria-label="Proposal sections">
+          <div class="proposal-toc-title">The Proposal</div>
+          ${tocHtml}
+          <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border);">
+            <button type="button" class="primary small" style="width:100%;" onclick="window.openDemoEnvironment('aldervane', 'ask')">Open Demo →</button>
           </div>
-          <button type="button" class="secondary small" onclick="window.openCustomerProductArchitecture()">
-            View ${esc(activeCust ? activeCust.account_name : "Customer")} Product Architecture →
-          </button>
-        </div>
+        </aside>
 
-        <div class="row" style="margin-bottom:12px; gap:8px;">
-          <span class="muted" style="font-weight:700; font-size:12px;">Simulate Flow:</span>
-          <button type="button" class="small ${simMode === "generic" ? "primary" : ""}" onclick="window.setArchSimMode('generic')">Generic System (All Tiers)</button>
-          <button type="button" class="small ${simMode === "connected" ? "primary" : ""}" onclick="window.setArchSimMode('connected')">Connected (Northgate)</button>
-          <button type="button" class="small ${simMode === "sovereign" ? "primary" : ""}" onclick="window.setArchSimMode('sovereign')">Sovereign (Aldervane)</button>
-          <button type="button" class="small ${simMode === "air_gapped" ? "primary" : ""}" onclick="window.setArchSimMode('air_gapped')">Air-Gapped (Halberd)</button>
-        </div>
+        <div class="proposal-content">
+          <section id="proposal-sec-problem" class="card proposal-section">
+            <h2>1. The problem</h2>
+            <p class="proposal-lead">Cohere's enterprise deployments span hosted clouds, customer VPCs, and air-gapped enclaves, while internal account context stays fragmented.</p>
+            <ul class="proposal-list">
+              <li>Post-sales knowledge about each customer is scattered across CRM, Slack, Jira, call notes, support tickets, and FDE repositories.</li>
+              <li>Handoffs from presales to FDE lose context, and customers end up repeating their architecture, constraints, and commitments.</li>
+              <li>Custom FDE work and recurring support pain rarely reach product teams with structured evidence attached.</li>
+              <li>Many Cohere customers deploy in their own VPC, on-prem, or air-gapped environments where usage and logs cannot leave, breaking assumptions built into centralized SaaS support and customer success tooling.</li>
+            </ul>
+          </section>
 
-        ${renderGenericPlatformArchitectureSvg(simMode)}
-
-        <div style="margin-top:12px; padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
-          <div class="row" style="justify-content:space-between; margin-bottom:4px;">
-            <strong style="font-size:13.5px;">${esc(simMeta.title)}</strong>
-            <div class="row" style="gap:8px;">
-              <span class="badge ${simMeta.badge}">${esc(simMode === "generic" ? "Reference Blueprint" : tierLabel(simMode))}</span>
-              ${simMeta.sampleCustomer ? `<a href="http://127.0.0.1:${simMeta.sampleCustomer.agent_port}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Simulated Agent (:${simMeta.sampleCustomer.agent_port}) ↗</a>` : ""}
-            </div>
-          </div>
-          <p class="muted" style="margin:0; font-size:12.5px;">${esc(simMeta.summary)}</p>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 10px;">Generic Sharing &amp; Escalation Flows</h3>
-        <div class="grid-2">
-          ${flowCards.map((fc) => `
-            <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
-              <div class="row" style="justify-content:space-between; margin-bottom:8px;">
-                <strong style="font-size:14px;">${esc(fc.title)}</strong>
-                <span class="badge ${fc.badge}">${esc(fc.badgeText)}</span>
+          <section id="proposal-sec-scope" class="card proposal-section">
+            <h2>2. Scope</h2>
+            <div class="grid-2">
+              <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+                <h4 style="margin:0 0 8px; color:var(--accent);">In scope</h4>
+                <ul class="proposal-list" style="font-size:13.5px;">
+                  <li>Presales and Solutions Architects (discovery, commitments, deployment constraints).</li>
+                  <li>FDE and Professional Services (custom skills, audits, handoff briefs).</li>
+                  <li>Support Engineering (case context, local diagnostics, escalations, human bypass).</li>
+                  <li>Customer Success (account state, adoption where permitted, renewal signals).</li>
+                  <li>Structured feedback loops into Product and Vertical teams.</li>
+                </ul>
               </div>
-              <ol style="margin:0; padding-left:18px; font-size:12.5px; color:var(--text);">
-                ${fc.steps.map((s) => `<li style="margin-bottom:6px;">${esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>")}</li>`).join("")}
-              </ol>
-            </div>`).join("")}
-        </div>
-      </div>
+              <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+                <h4 style="margin:0 0 8px; color:var(--amber);">Out of scope</h4>
+                <ul class="proposal-list" style="font-size:13.5px;">
+                  <li>Changes to Cohere's core foundation models.</li>
+                  <li>Replacing the CRM or ticketing system (the Account Wiki reads from them).</li>
+                  <li>Collecting any customer data that the customer's sharing policy has not explicitly approved.</li>
+                </ul>
+              </div>
+            </div>
+          </section>
 
-      <div class="card">
-        <h3 style="margin:0 0 4px;">Account Wiki RAG, Provenance &amp; Serving Pipeline</h3>
-        <p class="muted" style="margin:0 0 10px;">Tier-filtered ingestion into per-customer Qdrant collections, Cohere Embed + Rerank + Command synthesis with inline citations, and multi-channel serving (Web UI, REST API, MCP).</p>
-        <div class="mermaid">${esc(pipelineDiagram)}</div>
-      </div>
+          <section id="proposal-sec-concept" class="card proposal-section">
+            <h2>3. The concept: an Account Wiki for every customer</h2>
+            <p class="proposal-lead">A living, cited wiki per customer account that captures why they bought, how North is deployed, the people involved, what is happening now, and what Cohere has learned.</p>
+            <ul class="proposal-list" style="margin-bottom:14px;">
+              <li><strong>Always current and cited:</strong> every claim links back to its underlying CRM record, Slack thread, Jira issue, call note, or approved support artifact.</li>
+              <li><strong>Readable by people and agents:</strong> internal teams browse and query via the Web UI; coding and workflow agents read the same index over MCP.</li>
+              <li><strong>One shared operating loop:</strong> Presales, FDE, Support, and CS all read from and write to the wiki, producing Deployment Briefs for handoffs and Friction Digests for Product and Verticals.</li>
+            </ul>
+            ${renderLoopDiagramSvg()}
+          </section>
 
-      <div class="card">
-        <h3 style="margin:0 0 10px;">Technology Stack &amp; Component Map</h3>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Layer</th><th>Technologies</th><th>Key Files</th><th>Role in Platform</th></tr>
-            </thead>
-            <tbody>
-              ${stackRows.map(([layer, tech, files, role]) => `
-                <tr>
-                  <td><strong>${esc(layer)}</strong></td>
-                  <td>${esc(tech)}</td>
-                  <td><code>${esc(files)}</code></td>
-                  <td style="font-size:12.5px;">${esc(role)}</td>
-                </tr>`).join("")}
-            </tbody>
-          </table>
+          <section id="proposal-sec-hybrid-support" class="card proposal-section">
+            <h2>4. Hybrid support: the agent ships with North</h2>
+            <p class="proposal-lead">Because customer data cannot always leave the customer's boundary, an embedded support agent ships with North and runs inside the customer's environment under a customer-controlled sharing policy.</p>
+
+            <div style="overflow-x:auto; margin-bottom:16px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tier</th>
+                    <th>What the embedded agent does</th>
+                    <th>What reaches Cohere</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="badge live">Connected</span></td>
+                    <td>Answers locally against the installed North doc pack and logs using the Cohere API.</td>
+                    <td>Usage metrics, redacted diagnostic logs, and support tickets sync automatically.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="badge demo">Sovereign (Default)</span></td>
+                    <td>Runs inside the customer VPC or on-prem using local models and the versioned doc pack.</td>
+                    <td>Only redacted escalations and summaries explicitly approved by a customer admin, with an append-only audit log.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="badge blue">Air-Gapped</span></td>
+                    <td>Runs completely offline with a fail-closed network guard blocking all outbound traffic.</td>
+                    <td>Zero network traffic. Only manually transferred, Ed25519-signed <code>.bundle</code> files verified against the customer's public key.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="badge warn">Human Bypass</span></td>
+                    <td>Stepped around completely whenever a user chooses to talk to a human.</td>
+                    <td>A direct human support case routed to Cohere Support Engineering, available in every tier.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="row" style="margin-bottom:12px; gap:8px;">
+              <span class="muted" style="font-weight:700; font-size:12.5px;">Simulate Flow:</span>
+              <button type="button" class="small ${simMode === "generic" ? "primary" : ""}" onclick="window.setArchSimMode('generic')">Generic</button>
+              <button type="button" class="small ${simMode === "connected" ? "primary" : ""}" onclick="window.setArchSimMode('connected')">Connected tier example</button>
+              <button type="button" class="small ${simMode === "sovereign" ? "primary" : ""}" onclick="window.setArchSimMode('sovereign')">Sovereign tier example</button>
+              <button type="button" class="small ${simMode === "air_gapped" ? "primary" : ""}" onclick="window.setArchSimMode('air_gapped')">Air-gapped tier example</button>
+            </div>
+
+            ${renderGenericPlatformArchitectureSvg(simMode)}
+
+            <div style="margin-top:12px; margin-bottom:16px; padding:12px 14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+              <div class="row" style="justify-content:space-between; margin-bottom:4px;">
+                <strong style="font-size:13.5px;">${esc(simMeta.title)}</strong>
+                <span class="badge ${simMeta.badge}">${esc(simMode === "generic" ? "All tiers" : tierLabel(simMode))}</span>
+              </div>
+              <p class="muted" style="margin:0; font-size:13px;">${esc(simMeta.summary)}</p>
+            </div>
+
+            <div class="grid-2" style="margin-bottom:16px;">
+              ${flowCards.map((fc) => `
+                <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);">
+                  <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+                    <strong style="font-size:14px;">${esc(fc.title)}</strong>
+                    <span class="badge ${fc.badge}">${esc(fc.badgeText)}</span>
+                  </div>
+                  <ol style="margin:0; padding-left:18px; font-size:13px; color:var(--text);">
+                    ${fc.steps.map((s) => `<li style="margin-bottom:6px;">${esc(s).replace(/`([^`]+)`/g, "<code>$1</code>")}</li>`).join("")}
+                  </ol>
+                </div>`).join("")}
+            </div>
+
+            <h4 style="margin:0 0 8px;">Design principles</h4>
+            <ul class="proposal-list" style="font-size:13.5px;">
+              <li>One embedded agent codebase driven by a customer-owned policy file.</li>
+              <li>Human bypass is always available in every deployment tier.</li>
+              <li>The customer previews, approves, and audits everything that leaves their boundary.</li>
+              <li>Air-gapped deployments fail closed on any outbound network call.</li>
+              <li>Documentation packs are versioned with each North release so answers match what is actually installed.</li>
+            </ul>
+          </section>
+
+          <section id="proposal-sec-how-it-runs" class="card proposal-section">
+            <h2>5. How it runs on Cohere</h2>
+            <p class="proposal-lead">The system runs on North and Cohere models: Cohere Embed indexes tier-allowed account chunks into per-customer vector collections, Cohere Rerank orders candidate evidence, and Cohere Command synthesizes cited answers for both the Web UI and MCP clients.</p>
+            <div class="mermaid" style="margin-bottom:12px;">${esc(PROPOSAL_PIPELINE_MERMAID)}</div>
+            <ul class="proposal-list" style="font-size:13.5px;">
+              <li><strong>Models:</strong> Cohere Embed (<code>embed-v5.0-fast</code>), Rerank (<code>rerank-v5.0-fast</code>), and Command (<code>command-a-03-2025</code>) on Cohere Cloud; local open-weight models (Ollama / vLLM) or local RAG inside customer boundaries.</li>
+              <li><strong>Isolation &amp; provenance:</strong> per-customer Qdrant vector collections where every chunk carries its sharing tier and provenance tag (<code>cohere_internal</code>, <code>auto_telemetry</code>, <code>customer_approved</code>, <code>air_gapped_bundle</code>, <code>human_bypass</code>).</li>
+              <li><strong>Agent access:</strong> a stdio MCP server exposes the same cited wiki pages, Q&amp;A, Deployment Briefs, and Friction Digests to North agents, Devin, or Claude.</li>
+            </ul>
+          </section>
+
+          <section id="proposal-sec-what-it-improves" class="card proposal-section">
+            <h2>6. What it improves</h2>
+            <ul class="proposal-list">
+              <li>Faster time to first value when customers move from presales into implementation.</li>
+              <li>Fewer rediscovery calls because commitments, architecture constraints, and prior decisions stay cited in one place.</li>
+              <li>More support tickets resolved with full account context on first touch, without violating customer data boundaries.</li>
+              <li>Repeated FDE work surfaced to product teams with linked evidence so common workarounds become core product features.</li>
+              <li>Earlier visibility into renewal risk by connecting open escalations, contractual promises, and permitted adoption signals.</li>
+            </ul>
+          </section>
+
+          <section id="proposal-sec-see-it-working" class="card proposal-section proposal-cta">
+            <h2>7. See it working</h2>
+            <p class="proposal-lead" style="margin-bottom:14px;">Explore the live interactive demo with three simulated deployments across Connected, Sovereign (default), and Air-Gapped tiers — including cited Q&amp;A, Deployment Briefs, Friction Digests, the Support Console, and cryptographic bundle verification.</p>
+            <div class="row" style="gap:14px;">
+              <button type="button" class="primary" style="padding:10px 18px; font-size:14px;" onclick="window.openDemoEnvironment('aldervane', 'ask')">
+                Open Demo Environment (Aldervane · Sovereign) →
+              </button>
+              <span class="muted">Note: all three demo customers (Aldervane Therapeutics, Northgate Mutual, and Halberd Defense Systems) are fictional.</span>
+            </div>
+          </section>
         </div>
       </div>
     `;
   }
 
   function renderTierComparisonView() {
-    const data = wikiState.customersData || { customers: [], hybrid_architecture_diagram: "" };
+    const data = wikiState.customersData || { customers: [] };
     const cards = (data.customers || []).map((c) => `
       <div class="card" style="margin-bottom:0; border-top:3px solid ${c.tier === "connected" ? "var(--accent)" : c.tier === "sovereign" ? "var(--amber)" : "var(--blue)"};">
         <div class="row" style="justify-content:space-between; margin-bottom:6px;">
           <strong>${esc(c.account_name)}</strong>
           <span class="badge ${tierBadgeClass(c.tier)}">${esc(tierLabel(c.tier))}</span>
         </div>
-        <div class="muted" style="margin-bottom:8px;">North <code>${esc(c.north_version)}</code> · Model: <code>${esc(c.model_backend)}/${esc(c.model_id)}</code> · Agent Port: <code>:${c.agent_port}</code></div>
+        <div class="muted" style="margin-bottom:8px; word-break:break-word;">North <code>${esc(c.north_version)}</code> · Model: <code>${esc(c.model_backend)}/${esc(c.model_id)}</code> · Agent: <code>:${c.agent_port}</code></div>
         <div style="font-size:12.5px; margin-bottom:8px;"><strong>Visibility Badge:</strong> <span class="pill">${esc(c.visibility_badge)}</span></div>
         <div style="font-size:12.5px; margin-bottom:6px;"><strong>Cohere Account Wiki Sees:</strong><ul style="margin:4px 0 0 18px;">${(c.cohere_sees || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
         <div style="font-size:12.5px; margin-bottom:10px;"><strong>Stays Inside Customer Boundary:</strong><ul style="margin:4px 0 0 18px;">${(c.stays_local || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
@@ -995,14 +1155,14 @@
 
     return `
       <div class="card">
-        <h3 style="margin:0 0 4px;">Side-by-Side Sharing Tier Comparison</h3>
-        <p class="muted" style="margin:0 0 12px;">One embedded agent codebase across all three customers — only <code>deployments/&lt;customer&gt;/profile.yaml</code> changes.</p>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px;">${cards}</div>
-      </div>
-      <div class="card">
-        <h3 style="margin:0 0 4px;">Two-Boundary Hybrid Support Architecture</h3>
-        <p class="muted" style="margin:0 0 10px;">Customer Environment (Embedded Agent + Policy Gate) ↔ Cohere Environment (Account Wiki + Support Console + Bypass).</p>
-        <div class="mermaid">${esc(data.hybrid_architecture_diagram || "")}</div>
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <div>
+            <h3 style="margin:0 0 2px;">Side-by-Side Sharing Tier Comparison</h3>
+            <p class="muted" style="margin:0;">What Cohere can and cannot see across all three simulated customer deployments — one embedded agent codebase configured via <code>deployments/&lt;customer&gt;/profile.yaml</code>.</p>
+          </div>
+          <a href="#proposal/hybrid-support" onclick="window.openProposalSection('hybrid-support'); return false;" style="font-size:12.5px; color:var(--blue); text-decoration:none;">Architecture diagram in Proposal ↗</a>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; margin-top:12px;">${cards}</div>
       </div>`;
   }
 
@@ -1078,6 +1238,19 @@
   function renderRoot() {
     const root = document.getElementById("accountWikiRoot");
     if (!root) return;
+    syncModeChrome();
+
+    if (wikiState.appMode !== "demo") {
+      root.innerHTML = renderProposalView();
+      renderMermaidBlocks();
+      return;
+    }
+
+    if (!wikiState.initialized || !wikiState.wikiData) {
+      root.innerHTML = `<div class="card">Loading ${esc(wikiState.customer)} Account Wiki...</div>`;
+      return;
+    }
+
     const st = wikiState.statusData || {};
     const opp = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.opportunity) || {};
     const vis = (wikiState.wikiData && wikiState.wikiData.visibility) || st.visibility || null;
@@ -1088,11 +1261,10 @@
     else if (wikiState.activeView === "wiki") bodyHtml = renderWikiPagesView();
     else if (wikiState.activeView === "brief") bodyHtml = renderBriefView();
     else if (wikiState.activeView === "digest") bodyHtml = renderDigestView();
-    else if (wikiState.activeView === "loop") bodyHtml = renderLoopView();
-    else if (wikiState.activeView === "tiers") bodyHtml = renderTierComparisonView();
     else if (wikiState.activeView === "console") bodyHtml = renderSupportConsoleView();
     else if (wikiState.activeView === "bundle") bodyHtml = renderBundleImportView();
-    else if (wikiState.activeView === "architecture") bodyHtml = renderArchitectureView();
+    else if (wikiState.activeView === "tiers") bodyHtml = renderTierComparisonView();
+    else if (wikiState.activeView === "mcp") bodyHtml = renderMcpView();
 
     const custSwitcher = customers.map((c) => `
       <button type="button" class="small ${c.customer_id === wikiState.customer ? "primary" : ""}" onclick="window.selectCustomer('${esc(c.customer_id)}')">
@@ -1102,6 +1274,8 @@
     const latestWau = (wikiState.wikiData && wikiState.wikiData.structured && wikiState.wikiData.structured.usage_series && wikiState.wikiData.structured.usage_series.length)
       ? wikiState.wikiData.structured.usage_series[wikiState.wikiData.structured.usage_series.length - 1]
       : null;
+
+    const accountName = opp.account_name || st.account_name || "Aldervane Therapeutics";
 
     root.innerHTML = `
       <div class="card" style="padding:12px 16px; margin-bottom:12px;">
@@ -1118,7 +1292,7 @@
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <h2 style="margin:0; font-size:20px;">${esc(opp.account_name || st.account_name || "Aldervane Therapeutics")} — Account Wiki</h2>
+              <h2 style="margin:0; font-size:20px;">${esc(accountName)} — Account Wiki</h2>
               <span class="badge ${tierBadgeClass(st.tier || "sovereign")}">${esc(tierLabel(st.tier || "sovereign"))}</span>
               <span class="badge blue">${esc(opp.product || "North")}</span>
               ${vis ? `<a href="http://127.0.0.1:${vis.agent_port}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Embedded Agent (:${vis.agent_port}) ↗</a>` : ""}
@@ -1127,8 +1301,9 @@
               ${st.chunk_count || 0} indexed chunks in ${esc(st.vector_store || "Qdrant")} · North <code>${esc(vis ? vis.north_version : "2.4")}</code> · Cohere Embed + Rerank + Command
             </div>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <button id="awRebuildBtn" type="button" class="secondary" onclick="window.rebuildAccountWiki()">Rebuild Wiki</button>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="secondary small" onclick="window.openCustomerProductArchitecture()">View ${esc(accountName)} Product Architecture →</button>
+            <button id="awRebuildBtn" type="button" class="secondary small" onclick="window.rebuildAccountWiki()">Rebuild Wiki</button>
           </div>
         </div>
         <div class="aw-kpi-row">
@@ -1140,15 +1315,14 @@
       </div>
 
       <div class="aw-subnav">
-        <button type="button" class="${wikiState.activeView === "ask" ? "active" : ""}" onclick="window.switchWikiView('ask')">1. Ask the Account</button>
-        <button type="button" class="${wikiState.activeView === "wiki" ? "active" : ""}" onclick="window.switchWikiView('wiki')">2. Wiki Pages (7)</button>
-        <button type="button" class="${wikiState.activeView === "brief" ? "active" : ""}" onclick="window.switchWikiView('brief')">3. Deployment Brief</button>
-        <button type="button" class="${wikiState.activeView === "digest" ? "active" : ""}" onclick="window.switchWikiView('digest')">4. Friction Digest</button>
-        <button type="button" class="${wikiState.activeView === "loop" ? "active" : ""}" onclick="window.switchWikiView('loop')">5. Feedback Loop &amp; MCP</button>
-        <button type="button" class="${wikiState.activeView === "tiers" ? "active" : ""}" onclick="window.switchWikiView('tiers')">6. Tier Comparison</button>
-        <button type="button" class="${wikiState.activeView === "console" ? "active" : ""}" onclick="window.switchWikiView('console')">7. Support Console (${(wikiState.casesData || []).length})</button>
-        <button type="button" class="${wikiState.activeView === "bundle" ? "active" : ""}" onclick="window.switchWikiView('bundle')">8. Bundle Import</button>
-        <button type="button" class="${wikiState.activeView === "architecture" ? "active" : ""}" onclick="window.switchWikiView('architecture')">9. Architecture</button>
+        <button type="button" data-tab="ask" class="${wikiState.activeView === "ask" ? "active" : ""}" onclick="window.switchWikiView('ask')">1. Ask the Account</button>
+        <button type="button" data-tab="wiki" class="${wikiState.activeView === "wiki" ? "active" : ""}" onclick="window.switchWikiView('wiki')">2. Wiki Pages (7)</button>
+        <button type="button" data-tab="brief" class="${wikiState.activeView === "brief" ? "active" : ""}" onclick="window.switchWikiView('brief')">3. Deployment Brief</button>
+        <button type="button" data-tab="digest" class="${wikiState.activeView === "digest" ? "active" : ""}" onclick="window.switchWikiView('digest')">4. Friction Digest</button>
+        <button type="button" data-tab="console" class="${wikiState.activeView === "console" ? "active" : ""}" onclick="window.switchWikiView('console')">5. Support Console (${(wikiState.casesData || []).length})</button>
+        <button type="button" data-tab="bundle" class="${wikiState.activeView === "bundle" ? "active" : ""}" onclick="window.switchWikiView('bundle')">6. Bundle Import</button>
+        <button type="button" data-tab="tiers" class="${wikiState.activeView === "tiers" ? "active" : ""}" onclick="window.switchWikiView('tiers')">7. Tier Comparison</button>
+        <button type="button" data-tab="mcp" class="${wikiState.activeView === "mcp" ? "active" : ""}" onclick="window.switchWikiView('mcp')">8. MCP &amp; Agent Access</button>
       </div>
 
       ${bodyHtml}
@@ -1160,8 +1334,85 @@
     renderMermaidBlocks();
   }
 
-  window.switchWikiView = function (view) {
+  async function ensureDemoLoaded() {
+    if (wikiState.initialized && wikiState.wikiData) {
+      renderRoot();
+      return;
+    }
+    const root = document.getElementById("accountWikiRoot");
+    if (root && wikiState.appMode === "demo") {
+      root.innerHTML = `<div class="card">Loading ${esc(wikiState.customer)} Account Wiki...</div>`;
+    }
+    try {
+      const qs = `?customer=${encodeURIComponent(wikiState.customer)}${isForceDemo() ? "&force_demo=true" : ""}`;
+      const [stRes, pgRes, custRes, caseRes] = await Promise.all([
+        fetch(`/api/account-wiki/status${qs}`, { headers: wikiHeaders() }),
+        fetch(`/api/account-wiki/pages${qs}`, { headers: wikiHeaders() }),
+        fetch("/api/account-wiki/customers", { headers: wikiHeaders() }),
+        fetch("/api/account-wiki/cases", { headers: wikiHeaders() }),
+      ]);
+      wikiState.statusData = await stRes.json();
+      wikiState.wikiData = await pgRes.json();
+      wikiState.customersData = await custRes.json();
+      const casesJson = await caseRes.json();
+      wikiState.casesData = casesJson.cases || [];
+      wikiState.initialized = true;
+      renderRoot();
+    } catch (err) {
+      if (root && wikiState.appMode === "demo") {
+        root.innerHTML = `<div class="card">Failed to load Account Wiki: ${esc(err.message)}</div>`;
+      }
+    }
+  }
+
+  window.setAppMode = async function (mode) {
+    if (mode === "demo") {
+      wikiState.appMode = "demo";
+      updateHash(`#demo/${wikiState.customer}/${wikiState.activeView}`);
+      syncModeChrome();
+      await ensureDemoLoaded();
+      window.scrollTo({ top: 0, behavior: "auto" });
+    } else {
+      wikiState.appMode = "proposal";
+      updateHash("#proposal");
+      renderRoot();
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  };
+
+  window.openProposalSection = function (sectionId) {
+    const validSec = PROPOSAL_SECTIONS.some((s) => s.id === sectionId) ? sectionId : "problem";
+    wikiState.appMode = "proposal";
+    wikiState.proposalSection = validSec;
+    updateHash(`#proposal/${validSec}`);
+    renderRoot();
+    const el = document.getElementById(`proposal-sec-${validSec}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  window.openDemoEnvironment = async function (customerId, tab) {
+    const cust = VALID_CUSTOMERS.includes(customerId) ? customerId : "aldervane";
+    const view = VALID_DEMO_TABS.includes(tab) ? tab : "ask";
+    const customerChanged = cust !== wikiState.customer;
+    wikiState.appMode = "demo";
+    wikiState.customer = cust;
     wikiState.activeView = view;
+    if (customerChanged) {
+      wikiState.askHistory = [];
+      wikiState.briefData = null;
+      wikiState.digestData = null;
+      wikiState.initialized = false;
+    }
+    updateHash(`#demo/${cust}/${view}`);
+    syncModeChrome();
+    await ensureDemoLoaded();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  window.switchWikiView = function (view) {
+    if (!VALID_DEMO_TABS.includes(view)) return;
+    wikiState.activeView = view;
+    updateHash(`#demo/${wikiState.customer}/${view}`);
     renderRoot();
   };
 
@@ -1176,8 +1427,10 @@
   };
 
   window.openCustomerProductArchitecture = function () {
+    wikiState.appMode = "demo";
     wikiState.activeView = "wiki";
     wikiState.activeSection = "deployment";
+    updateHash(`#demo/${wikiState.customer}/wiki`);
     renderRoot();
   };
 
@@ -1269,12 +1522,15 @@
   };
 
   window.selectCustomer = async function (customerId) {
+    if (!VALID_CUSTOMERS.includes(customerId)) return;
+    wikiState.appMode = "demo";
     wikiState.customer = customerId;
     wikiState.askHistory = [];
     wikiState.briefData = null;
     wikiState.digestData = null;
     wikiState.initialized = false;
-    await window.initAccountWiki();
+    updateHash(`#demo/${wikiState.customer}/${wikiState.activeView}`);
+    await ensureDemoLoaded();
   };
 
   window.refreshSupportCases = async function () {
@@ -1339,35 +1595,37 @@
     renderRoot();
   };
 
+  async function applyRouteFromHash() {
+    const route = parseLocationHash();
+    if (route.appMode === "demo") {
+      const custChanged = route.customer !== wikiState.customer;
+      wikiState.appMode = "demo";
+      wikiState.customer = route.customer;
+      wikiState.activeView = route.activeView;
+      if (custChanged) {
+        wikiState.askHistory = [];
+        wikiState.briefData = null;
+        wikiState.digestData = null;
+        wikiState.initialized = false;
+      }
+      syncModeChrome();
+      await ensureDemoLoaded();
+    } else {
+      wikiState.appMode = "proposal";
+      wikiState.proposalSection = route.proposalSection || "problem";
+      renderRoot();
+      if (window.location.hash && window.location.hash.startsWith("#proposal/")) {
+        const el = document.getElementById(`proposal-sec-${wikiState.proposalSection}`);
+        if (el) el.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+    }
+  }
+
   window.initAccountWiki = async function () {
-    if (wikiState.initialized && wikiState.wikiData) {
-      renderRoot();
-      return;
-    }
-    const root = document.getElementById("accountWikiRoot");
-    if (root) root.innerHTML = `<div class="card">Loading ${esc(wikiState.customer)} Account Wiki...</div>`;
-    try {
-      const qs = `?customer=${encodeURIComponent(wikiState.customer)}${isForceDemo() ? "&force_demo=true" : ""}`;
-      const [stRes, pgRes, custRes, caseRes] = await Promise.all([
-        fetch(`/api/account-wiki/status${qs}`, { headers: wikiHeaders() }),
-        fetch(`/api/account-wiki/pages${qs}`, { headers: wikiHeaders() }),
-        fetch("/api/account-wiki/customers", { headers: wikiHeaders() }),
-        fetch("/api/account-wiki/cases", { headers: wikiHeaders() }),
-      ]);
-      wikiState.statusData = await stRes.json();
-      wikiState.wikiData = await pgRes.json();
-      wikiState.customersData = await custRes.json();
-      const casesJson = await caseRes.json();
-      wikiState.casesData = casesJson.cases || [];
-      wikiState.initialized = true;
-      renderRoot();
-    } catch (err) {
-      if (root) root.innerHTML = `<div class="card">Failed to load Account Wiki: ${esc(err.message)}</div>`;
-    }
+    await applyRouteFromHash();
   };
 
-  if (window.location.hash === "#account-wiki") {
-    if (typeof window.switchTab === "function") window.switchTab("account-wiki");
-    window.initAccountWiki();
-  }
+  window.addEventListener("hashchange", () => {
+    applyRouteFromHash();
+  });
 })();
