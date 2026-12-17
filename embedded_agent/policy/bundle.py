@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Dict, Tuple
@@ -21,6 +23,17 @@ from embedded_agent.config import DeploymentProfile, REPO_ROOT
 
 DEFAULT_KEYS_ROOT = REPO_ROOT / ".account_wiki_data" / "keys"
 DEFAULT_EXPORTS_ROOT = REPO_ROOT / ".account_wiki_data" / "exports"
+_SAFE_CUSTOMER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+def _safe_customer_key_dir(customer_id: str, keys_root: Path) -> Path:
+    if not _SAFE_CUSTOMER_ID_RE.match(customer_id):
+        raise ValueError(f"Invalid customer_id for key lookup: {customer_id!r}")
+    root_resolved = keys_root.resolve()
+    cdir = (root_resolved / customer_id).resolve()
+    if root_resolved not in cdir.parents:
+        raise ValueError(f"Customer key directory escapes keys_root: {customer_id!r}")
+    return cdir
 
 
 def ensure_customer_keypair(
@@ -28,20 +41,24 @@ def ensure_customer_keypair(
     keys_root: Path = DEFAULT_KEYS_ROOT,
 ) -> Tuple[Path, Path]:
     """Ensure a runtime Ed25519 keypair exists for customer_id (never committed to git)."""
-    cdir = keys_root / customer_id
+    cdir = _safe_customer_key_dir(customer_id, keys_root)
     cdir.mkdir(parents=True, exist_ok=True)
     priv_path = cdir / "private.pem"
     pub_path = cdir / "public.pem"
     if not priv_path.exists() or not pub_path.exists():
         priv = Ed25519PrivateKey.generate()
         pub = priv.public_key()
-        priv_path.write_bytes(
-            priv.private_bytes(
-                encoding=serialization.Encoding.PEM,
-                format=serialization.PrivateFormat.PKCS8,
-                encryption_algorithm=serialization.NoEncryption(),
-            )
+        priv_bytes = priv.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
         )
+        fd = os.open(priv_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, priv_bytes)
+        finally:
+            os.close(fd)
+        os.chmod(priv_path, 0o600)
         pub_path.write_bytes(
             pub.public_bytes(
                 encoding=serialization.Encoding.PEM,
@@ -112,7 +129,11 @@ def verify_signed_bundle(
         return False, {}, "Bundle payload missing customer_id."
 
     customer_id = str(payload["customer_id"])
-    _priv_path, pub_path = ensure_customer_keypair(customer_id, keys_root=keys_root)
+    try:
+        cdir = _safe_customer_key_dir(customer_id, keys_root)
+    except ValueError as exc:
+        return False, {}, str(exc)
+    pub_path = cdir / "public.pem"
     if not pub_path.exists():
         return False, {}, f"No registered public key for customer '{customer_id}'."
 
