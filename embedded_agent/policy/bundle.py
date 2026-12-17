@@ -24,6 +24,7 @@ from embedded_agent.config import DeploymentProfile, REPO_ROOT
 DEFAULT_KEYS_ROOT = REPO_ROOT / ".account_wiki_data" / "keys"
 DEFAULT_PUBLIC_KEYS_ROOT = REPO_ROOT / ".account_wiki_data" / "public_keys"
 DEFAULT_EXPORTS_ROOT = REPO_ROOT / ".account_wiki_data" / "exports"
+DEFAULT_SAMPLE_BUNDLES_ROOT = REPO_ROOT / ".account_wiki_data" / "sample_bundles"
 _SAFE_CUSTOMER_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
@@ -182,7 +183,7 @@ def verify_signed_bundle(
 def ensure_halberd_sample_bundle(
     profile: DeploymentProfile,
     keys_root: Path = DEFAULT_KEYS_ROOT,
-    exports_root: Path = DEFAULT_EXPORTS_ROOT,
+    exports_root: Path = DEFAULT_SAMPLE_BUNDLES_ROOT,
 ) -> Path:
     """Create Halberd's pre-exported signed escalation bundle on disk if missing or stale."""
     exports_root.mkdir(parents=True, exist_ok=True)

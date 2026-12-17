@@ -247,9 +247,9 @@ def build_account_wiki_router(
         if not prof:
             raise HTTPException(status_code=404, detail="Halberd profile not found.")
         if os.environ.get("COHERE_READONLY_PUBLIC_KEYS") == "1":
-            from embedded_agent.policy.bundle import DEFAULT_EXPORTS_ROOT
+            from embedded_agent.policy.bundle import DEFAULT_SAMPLE_BUNDLES_ROOT
 
-            path = DEFAULT_EXPORTS_ROOT / "halberd-escalation-2026-12-12.bundle"
+            path = DEFAULT_SAMPLE_BUNDLES_ROOT / "halberd-escalation-2026-12-12.bundle"
             if not path.exists():
                 raise HTTPException(
                     status_code=404,

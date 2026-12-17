@@ -18,7 +18,12 @@ from pydantic import BaseModel, Field
 from embedded_agent.config import DeploymentProfile, load_profile
 from embedded_agent.llm import PluggableModelBackend
 from embedded_agent.policy.audit import AuditLogger
-from embedded_agent.policy.bundle import DEFAULT_EXPORTS_ROOT, DEFAULT_KEYS_ROOT, ensure_halberd_sample_bundle
+from embedded_agent.policy.bundle import (
+    DEFAULT_EXPORTS_ROOT,
+    DEFAULT_KEYS_ROOT,
+    DEFAULT_SAMPLE_BUNDLES_ROOT,
+    ensure_halberd_sample_bundle,
+)
 from embedded_agent.policy.network_guard import AirGapViolationError, assert_network_allowed
 from embedded_agent.policy.queue import ApprovalQueue
 from embedded_agent.retrieval import LocalRetriever
@@ -84,7 +89,7 @@ def create_embedded_agent_app(
     )
 
     if profile.customer_id == "halberd":
-        ensure_halberd_sample_bundle(profile, keys_root=keys_root, exports_root=exports_root)
+        ensure_halberd_sample_bundle(profile, keys_root=keys_root, exports_root=DEFAULT_SAMPLE_BUNDLES_ROOT)
 
     agent_app = FastAPI(
         title=f"North Embedded Support Agent — {profile.customer_name}",

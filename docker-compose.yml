@@ -13,7 +13,7 @@ services:
     volumes:
       - ./app:/app/app
       - public-keys:/app/.account_wiki_data/public_keys:ro
-      - halberd-exports:/app/.account_wiki_data/exports:ro
+      - halberd-sample-bundle:/app/.account_wiki_data/sample_bundles:ro
 
   agent-aldervane:
     build:
@@ -55,11 +55,11 @@ services:
     volumes:
       - halberd-private-keys:/app/.account_wiki_data/keys
       - public-keys:/app/.account_wiki_data/public_keys
-      - halberd-exports:/app/.account_wiki_data/exports
-    # halberd-private-keys is mounted ONLY on agent-halberd so container recreation preserves
-    # its signing key while private.pem never leaves agent-halberd.
+      - halberd-sample-bundle:/app/.account_wiki_data/sample_bundles
+    # halberd-private-keys stays exclusive to agent-halberd, and live admin exports in
+    # /app/.account_wiki_data/exports stay inside agent-halberd until manually transferred.
 
 volumes:
   public-keys:
   halberd-private-keys:
-  halberd-exports:
+  halberd-sample-bundle:
