@@ -222,8 +222,25 @@
     if (drawer) drawer.style.display = "none";
   };
 
+  let mermaidWaitBound = false;
+
   async function renderMermaidBlocks() {
-    if (!window.mermaid) return;
+    if (!window.mermaid) {
+      if (!mermaidWaitBound) {
+        mermaidWaitBound = true;
+        const retry = () => {
+          mermaidWaitBound = false;
+          if (window.mermaid) renderMermaidBlocks();
+        };
+        const script = document.querySelector('script[src*="mermaid"]');
+        if (script) {
+          script.addEventListener("load", retry, { once: true });
+        }
+        window.addEventListener("DOMContentLoaded", retry, { once: true });
+        window.addEventListener("load", retry, { once: true });
+      }
+      return;
+    }
     try {
       window.mermaid.initialize({
         startOnLoad: false,
