@@ -1166,7 +1166,7 @@
         <div style="font-size:12.5px; margin-bottom:10px;"><strong>Stays Inside Customer Boundary:</strong><ul style="margin:4px 0 0 18px;">${(c.stays_local || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
         <div class="row">
           <button type="button" class="small secondary" onclick="window.selectCustomer('${esc(c.customer_id)}')">Inspect Wiki</button>
-          <a href="http://127.0.0.1:${c.agent_port}" target="_blank" rel="noopener" style="font-size:12px; color:var(--blue);">Open Embedded Agent (:${c.agent_port}) ↗</a>
+          <a href="${esc(c.agent_url || `/agents/${encodeURIComponent(c.customer_id)}/`)}" target="_blank" rel="noopener" style="font-size:12px; color:var(--blue);">Open Embedded Agent ↗</a>
         </div>
       </div>`).join("");
 
@@ -1312,7 +1312,7 @@
               <h2 style="margin:0; font-size:20px;">${esc(accountName)} — Account Wiki</h2>
               <span class="badge ${tierBadgeClass(st.tier || "sovereign")}">${esc(tierLabel(st.tier || "sovereign"))}</span>
               <span class="badge blue">${esc(opp.product || "North")}</span>
-              ${vis ? `<a href="http://127.0.0.1:${vis.agent_port}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Embedded Agent (:${vis.agent_port}) ↗</a>` : ""}
+              ${vis ? `<a href="${esc(vis.agent_url || `/agents/${encodeURIComponent(wikiState.customer)}/`)}" target="_blank" rel="noopener" class="badge live" style="text-decoration:none;">Open Embedded Agent ↗</a>` : ""}
             </div>
             <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">
               ${st.chunk_count || 0} indexed chunks in ${esc(st.vector_store || "Qdrant")} · North <code>${esc(vis ? vis.north_version : "2.4")}</code> · Cohere Embed + Rerank + Command

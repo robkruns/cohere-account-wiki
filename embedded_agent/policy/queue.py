@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 import httpx
 
@@ -37,7 +44,23 @@ class ApprovalQueue:
         base = state_dir or (REPO_ROOT / ".embedded_agent_state" / profile.customer_id)
         base.mkdir(parents=True, exist_ok=True)
         self.queue_path = base / "queue.json"
+        self._lock_path = base / "queue.lock"
         self._lock = threading.RLock()
+
+    @contextlib.contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Serialize queue read-modify-write across both threads and processes."""
+        with self._lock:
+            if fcntl is None:
+                yield
+                return
+            self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock_path.open("a+", encoding="utf-8") as lock_file:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
     def _assert_category_allowed(self, category: str) -> None:
         cat = (category or "").strip()
@@ -60,16 +83,20 @@ class ApprovalQueue:
             return []
 
     def _save(self, items: List[Dict[str, Any]]) -> None:
-        self.queue_path.write_text(json.dumps(items, indent=2), encoding="utf-8")
+        tmp_path = self.queue_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(items, indent=2), encoding="utf-8")
+        os.replace(tmp_path, self.queue_path)
 
     def list_items(self) -> List[Dict[str, Any]]:
-        return list(reversed(self._load()))
+        with self._locked():
+            return list(reversed(self._load()))
 
     def get_item(self, item_id: str) -> Optional[Dict[str, Any]]:
-        for it in self._load():
-            if it["item_id"] == item_id:
-                return it
-        return None
+        with self._locked():
+            for it in self._load():
+                if it["item_id"] == item_id:
+                    return it
+            return None
 
     def draft_item(
         self,
@@ -82,6 +109,7 @@ class ApprovalQueue:
         question: str = "",
         agent_answer: str = "",
         auto_send_if_connected: bool = True,
+        http_client: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """Apply policy redaction before queuing an escalation or health summary."""
         self._assert_category_allowed(category)
@@ -121,7 +149,7 @@ class ApprovalQueue:
             "delivery": None,
         }
 
-        with self._lock:
+        with self._locked():
             items = self._load()
             items.append(record)
             self._save(items)
@@ -129,14 +157,14 @@ class ApprovalQueue:
         # Connected tier can automatically sync allowed items without blocking on manual review
         if self.profile.is_connected and auto_send_if_connected:
             try:
-                return self.approve_and_send(item_id, actor="Automated Connected Sync")
+                return self.approve_and_send(item_id, actor="Automated Connected Sync", http_client=http_client)
             except Exception as exc:
                 record["delivery"] = {"status": "queued_sync_failed", "error": str(exc)}
                 self._replace(record)
         return record
 
     def _replace(self, updated: Dict[str, Any]) -> None:
-        with self._lock:
+        with self._locked():
             items = self._load()
             for i, it in enumerate(items):
                 if it["item_id"] == updated["item_id"]:
