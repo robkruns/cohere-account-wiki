@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import uuid
@@ -111,7 +112,14 @@ def build_visibility_summary(
         "bypass_enabled": profile.bypass_enabled,
         "approver_role": profile.approver_role,
         "agent_port": profile.agent_port,
-        "agent_url": f"http://127.0.0.1:{profile.agent_port}",
+        "agent_url": (
+            f"/agents/{profile.customer_id}/"
+            if (
+                os.environ.get("MOUNT_EMBEDDED_AGENTS", "1") != "0"
+                and os.environ.get("COHERE_READONLY_PUBLIC_KEYS", "0") != "1"
+            )
+            else f"http://127.0.0.1:{profile.agent_port}"
+        ),
         "visibility_badge": badge,
         "last_received": last_received,
         "cohere_can_see": can_see,
