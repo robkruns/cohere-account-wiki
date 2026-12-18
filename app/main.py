@@ -91,17 +91,22 @@ wiki_router, wiki_store, wiki_rag, wiki_builder = build_account_wiki_router(serv
 app.include_router(wiki_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-_in_process_wiki_client = _InProcessWikiClient(wiki_router)
-for _customer_id in ("aldervane", "northgate", "halberd"):
-    _profile_path = DEPLOYMENTS_DIR / _customer_id / "profile.yaml"
-    if _profile_path.exists():
-        app.mount(
-            f"/agents/{_customer_id}",
-            create_embedded_agent_app(
-                _profile_path,
-                cohere_http_client=_in_process_wiki_client,
-            ),
-        )
+_mount_agents = (
+    os.environ.get("MOUNT_EMBEDDED_AGENTS", "1") != "0"
+    and os.environ.get("COHERE_READONLY_PUBLIC_KEYS", "0") != "1"
+)
+if _mount_agents:
+    _in_process_wiki_client = _InProcessWikiClient(wiki_router)
+    for _customer_id in ("aldervane", "northgate", "halberd"):
+        _profile_path = DEPLOYMENTS_DIR / _customer_id / "profile.yaml"
+        if _profile_path.exists():
+            app.mount(
+                f"/agents/{_customer_id}",
+                create_embedded_agent_app(
+                    _profile_path,
+                    cohere_http_client=_in_process_wiki_client,
+                ),
+            )
 
 
 @app.get("/", include_in_schema=False)
