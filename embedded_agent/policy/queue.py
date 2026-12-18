@@ -82,6 +82,7 @@ class ApprovalQueue:
         question: str = "",
         agent_answer: str = "",
         auto_send_if_connected: bool = True,
+        http_client: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """Apply policy redaction before queuing an escalation or health summary."""
         self._assert_category_allowed(category)
@@ -129,7 +130,7 @@ class ApprovalQueue:
         # Connected tier can automatically sync allowed items without blocking on manual review
         if self.profile.is_connected and auto_send_if_connected:
             try:
-                return self.approve_and_send(item_id, actor="Automated Connected Sync")
+                return self.approve_and_send(item_id, actor="Automated Connected Sync", http_client=http_client)
             except Exception as exc:
                 record["delivery"] = {"status": "queued_sync_failed", "error": str(exc)}
                 self._replace(record)

@@ -267,3 +267,93 @@ def test_docpack_version_drift_detection() -> None:
 
     drift_25 = idx_25.check_version_drift(["sharepoint_connector", "gpu_inference_vllm"])
     assert drift_25 == []
+
+
+def test_mounted_embedded_agents_on_main_app() -> None:
+    """Single-service deployment (Render + local) mounts all 3 embedded agents under /agents/<customer>/."""
+    from app.main import app as main_app
+
+    client = TestClient(main_app)
+
+    for cid, expected_tier in (("aldervane", "sovereign"), ("northgate", "connected"), ("halberd", "air_gapped")):
+        ui_resp = client.get(f"/agents/{cid}/")
+        assert ui_resp.status_code == 200
+        assert "Embedded Support Agent" in ui_resp.text
+
+        prof_resp = client.get(f"/agents/{cid}/api/profile")
+        assert prof_resp.status_code == 200
+        prof = prof_resp.json()
+        assert prof["customer_id"] == cid
+        assert prof["tier"] == expected_tier
+
+    # Sovereign (Aldervane): draft -> approve -> delivered in-process to Account Wiki Support Console
+    draft_resp = client.post(
+        "/agents/aldervane/api/escalations/draft",
+        json={
+            "title": "Mounted sovereign escalation test",
+            "summary": "Connector timeout on sharepoint-sync.aldervane.internal for grace@aldervane.com",
+            "severity": "P2",
+        },
+    )
+    assert draft_resp.status_code == 200
+    draft = draft_resp.json()
+    assert draft["status"] == "pending_approval"
+    approve_resp = client.post(
+        f"/agents/aldervane/api/queue/{draft['item_id']}/approve",
+        json={"actor": "Aldervane Admin"},
+    )
+    assert approve_resp.status_code == 200
+    assert approve_resp.json()["status"] == "sent"
+
+    # Connected (Northgate): draft auto-syncs in-process to Account Wiki
+    ng_draft = client.post(
+        "/agents/northgate/api/escalations/draft",
+        json={
+            "title": "Mounted connected auto-sync test",
+            "summary": "Confluence webhook HTTP 429 burst during policy publish.",
+            "severity": "P2",
+        },
+    )
+    assert ng_draft.status_code == 200
+    assert ng_draft.json()["status"] == "sent"
+
+    # Air-gapped (Halberd): network approve still fails closed (403); bypass stays offline
+    hb_draft = client.post(
+        "/agents/halberd/api/escalations/draft",
+        json={
+            "title": "Mounted air-gapped escalation test",
+            "summary": "Local vLLM CUDA OOM on 128k PDF.",
+            "severity": "P1",
+        },
+    )
+    assert hb_draft.status_code == 200
+    hb_approve = client.post(
+        f"/agents/halberd/api/queue/{hb_draft.json()['item_id']}/approve",
+        json={"actor": "ISSO"},
+    )
+    assert hb_approve.status_code == 403
+
+    hb_bypass = client.post(
+        "/agents/halberd/api/bypass",
+        json={
+            "reporter": "Enclave Engineer",
+            "subject": "Offline bypass check",
+            "description": "Verify air-gapped bypass never sends over network.",
+        },
+    )
+    assert hb_bypass.status_code == 200
+    assert hb_bypass.json()["mode"] == "air_gapped_offline"
+
+    # Direct bypass from mounted Aldervane agent opens case in Support Console
+    bp_resp = client.post(
+        "/agents/aldervane/api/bypass",
+        json={
+            "reporter": "Grace Okafor",
+            "subject": "Mounted bypass test",
+            "description": "Skip AI agent from mounted /agents/aldervane/.",
+        },
+    )
+    assert bp_resp.status_code == 200
+    assert bp_resp.json()["mode"] == "direct_human_bypass"
+    assert bp_resp.json()["cohere_case"]["provenance"] == "human_bypass"
+

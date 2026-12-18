@@ -173,6 +173,7 @@ def create_embedded_agent_app(
                 question=req.question,
                 agent_answer=req.agent_answer,
                 auto_send_if_connected=True,
+                http_client=cohere_http_client,
             )
             return item
         except PermissionError as exc:

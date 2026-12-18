@@ -132,6 +132,12 @@
   let profile = null;
   let chatHistory = [];
 
+  const AGENT_BASE = window.location.pathname.replace(/\/+$/, "");
+  const IS_MOUNTED = AGENT_BASE.startsWith("/agents/");
+  function apiUrl(path) {
+    return `${AGENT_BASE}${path}`;
+  }
+
   function esc(s) {
     return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   }
@@ -146,7 +152,7 @@
   }
 
   async function init() {
-    const res = await fetch("/api/profile");
+    const res = await fetch(apiUrl("/api/profile"));
     profile = await res.json();
     document.title = `Embedded Agent — ${profile.customer_name}`;
     document.getElementById("agentTitle").textContent = `${profile.customer_name} — Embedded Support Agent`;
@@ -155,10 +161,11 @@
     tb.className = `badge ${profile.tier}`;
     document.getElementById("verBadge").textContent = `North ${profile.north_version} (Latest: ${profile.latest_docpack_version})`;
     document.getElementById("envLine").textContent = `${profile.environment} · Model: ${profile.model_backend.provider}:${profile.model_backend.model_id}`;
+    const wikiLink = document.getElementById("wikiLink");
     if (profile.cohere_wiki_url) {
-      document.getElementById("wikiLink").href = profile.cohere_wiki_url;
+      wikiLink.href = IS_MOUNTED ? `/#demo/${encodeURIComponent(profile.customer_id)}/console` : profile.cohere_wiki_url;
     } else {
-      document.getElementById("wikiLink").style.display = "none";
+      wikiLink.style.display = "none";
     }
     document.getElementById("profileJson").textContent = JSON.stringify(profile, null, 2);
     document.getElementById("presetRow").innerHTML = (profile.preset_questions || []).map(q =>
@@ -172,7 +179,7 @@
     const q = (preset || inp.value).trim();
     if (!q) return;
     inp.value = q;
-    const res = await fetch("/api/chat", {
+    const res = await fetch(apiUrl("/api/chat"), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({question: q}),
@@ -208,7 +215,7 @@
 
   async function draftEscalationFromChat(idx) {
     const item = chatHistory[idx];
-    const res = await fetch("/api/escalations/draft", {
+    const res = await fetch(apiUrl("/api/escalations/draft"), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
@@ -226,7 +233,7 @@
   }
 
   async function loadQueue() {
-    const res = await fetch("/api/queue");
+    const res = await fetch(apiUrl("/api/queue"));
     const data = await res.json();
     const pending = (data.items || []).filter(i => i.status === "pending_approval").length;
     document.getElementById("queueCount").textContent = pending ? `(${pending})` : "";
@@ -268,7 +275,7 @@
   async function saveEdit(id) {
     const title = document.getElementById("title-" + id).value;
     const summary = document.getElementById("sum-" + id).value;
-    await fetch(`/api/queue/${id}`, {
+    await fetch(apiUrl(`/api/queue/${id}`), {
       method: "PUT",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({title, summary, actor: profile.approver_role}),
@@ -278,7 +285,7 @@
 
   async function approveItem(id) {
     await saveEdit(id);
-    const res = await fetch(`/api/queue/${id}/approve`, {
+    const res = await fetch(apiUrl(`/api/queue/${id}/approve`), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({actor: profile.approver_role}),
@@ -291,7 +298,7 @@
 
   async function exportBundle(id) {
     await saveEdit(id);
-    const res = await fetch(`/api/queue/${id}/export-bundle`, {
+    const res = await fetch(apiUrl(`/api/queue/${id}/export-bundle`), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({actor: profile.approver_role}),
@@ -307,7 +314,7 @@
   }
 
   async function rejectItem(id) {
-    await fetch(`/api/queue/${id}/reject`, {
+    await fetch(apiUrl(`/api/queue/${id}/reject`), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({actor: profile.approver_role, reason: "Rejected by admin"}),
@@ -316,7 +323,7 @@
   }
 
   async function loadAudit() {
-    const res = await fetch("/api/audit");
+    const res = await fetch(apiUrl("/api/audit"));
     const data = await res.json();
     const rows = (data.entries || []).map(e => `
       <tr>
@@ -344,7 +351,7 @@
     const subject = document.getElementById("bpSubject").value.trim() || "Direct support request";
     const description = document.getElementById("bpDesc").value.trim() || "Opened via bypass path.";
     const severity = document.getElementById("bpSeverity").value;
-    const res = await fetch("/api/bypass", {
+    const res = await fetch(apiUrl("/api/bypass"), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({reporter, subject, description, severity}),
